@@ -85,16 +85,20 @@ double NormalizeLots(double lots)
    double minv=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MIN);
    double maxv=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MAX);
    double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
-   if(step<=0.0) return 0.0;
-   lots=MathMax(minv,MathMin(maxv,lots));
-   lots=MathFloor(lots/step)*step;
+   if(step<=0.0 || minv<=0.0 || maxv<minv || lots<minv) return 0.0;
+   // Never force a risk-sized position up to the broker minimum.
+   lots=MathMin(maxv,lots);
+   lots=MathFloor((lots+1e-12)/step)*step;
    int d=2;
    if(step<0.01) d=3;
    if(step<0.001) d=4;
-   return NormalizeDouble(lots,d);
+   lots=NormalizeDouble(lots,d);
+   if(lots<minv) return 0.0;
+   return lots;
 }
 double LotsForRisk(double stopDistance)
 {
+   if(InpRiskPercent<=0.0 || InpRiskPercent>5.0) return 0.0;
    double riskMoney=AccountInfoDouble(ACCOUNT_EQUITY)*InpRiskPercent/100.0;
    double tickVal=SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_VALUE_LOSS);
    if(tickVal<=0.0) tickVal=SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_VALUE);
@@ -177,6 +181,25 @@ bool SendEntry(ENUM_ORDER_TYPE type,double atr)
    else
       req.type_filling=ORDER_FILLING_RETURN;
    req.comment="TradeVault Gold Pulse";
+
+   // Pre-check margin. If needed, scale volume DOWN only; never exceed risk
+   // or increase volume to satisfy the broker's minimum.
+   double requiredMargin=0.0;
+   if(!OrderCalcMargin(type,_Symbol,lots,req.price,requiredMargin))
+      return false;
+   double freeMargin=AccountInfoDouble(ACCOUNT_MARGIN_FREE);
+   double usableMargin=freeMargin*0.80;
+   if(requiredMargin>usableMargin && requiredMargin>0.0)
+   {
+      double affordableLots=lots*(usableMargin/requiredMargin);
+      lots=NormalizeLots(affordableLots);
+      if(lots<=0.0) return false;
+      req.volume=lots;
+      if(!OrderCalcMargin(type,_Symbol,lots,req.price,requiredMargin))
+         return false;
+      if(requiredMargin>usableMargin) return false;
+   }
+
    if(!OrderSend(req,res)) return false;
    if(res.retcode==TRADE_RETCODE_DONE || res.retcode==TRADE_RETCODE_PLACED)
    {
