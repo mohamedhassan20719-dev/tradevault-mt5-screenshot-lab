@@ -80,6 +80,20 @@ double Buf(int handle,int shift)
    if(CopyBuffer(handle,0,shift,1,a)!=1) return EMPTY_VALUE;
    return a[0];
 }
+int VolumeDigits(double step)
+{
+   for(int digits=0;digits<=8;digits++)
+      if(MathAbs(step-NormalizeDouble(step,digits))<1e-10) return digits;
+   return 8;
+}
+double NormalizePriceToTick(double price,bool roundUp)
+{
+   double tickSize=SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_SIZE);
+   if(tickSize<=0.0) return 0.0;
+   double units=price/tickSize;
+   double rounded=(roundUp ? MathCeil(units-1e-10) : MathFloor(units+1e-10))*tickSize;
+   return NormalizeDouble(rounded,(int)SymbolInfoInteger(_Symbol,SYMBOL_DIGITS));
+}
 double NormalizeLots(double lots)
 {
    double minv=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MIN);
@@ -89,10 +103,7 @@ double NormalizeLots(double lots)
    // Never force a risk-sized position up to the broker minimum.
    lots=MathMin(maxv,lots);
    lots=MathFloor((lots+1e-12)/step)*step;
-   int d=2;
-   if(step<0.01) d=3;
-   if(step<0.001) d=4;
-   lots=NormalizeDouble(lots,d);
+   lots=NormalizeDouble(lots,VolumeDigits(step));
    if(lots<minv) return 0.0;
    return lots;
 }
@@ -151,7 +162,8 @@ bool IsTradeSessionOpen()
 }
 bool SendEntry(ENUM_ORDER_TYPE type,double atr)
 {
-   if(!IsTradeSessionOpen()) return false;
+   // Do not impose broker-session restrictions in the EA: Market validation
+   // runs across different symbols and simulated trading environments.
    MqlTick tick;
    if(!SymbolInfoTick(_Symbol,tick)) return false;
    double point=SymbolInfoDouble(_Symbol,SYMBOL_POINT);
@@ -159,8 +171,28 @@ bool SendEntry(ENUM_ORDER_TYPE type,double atr)
    double spread=(tick.ask-tick.bid)/point;
    if(spread>InpMaxSpreadPoints) return false;
    double slDist=atr*InpStopATR, tpDist=atr*InpTargetATR;
-   double lots=LotsForRisk(slDist);
-   if(lots<=0.0) return false;
+   if(slDist<=0.0 || tpDist<=0.0) return false;
+   long tradeMode=SymbolInfoInteger(_Symbol,SYMBOL_TRADE_MODE);
+   if(tradeMode==SYMBOL_TRADE_MODE_DISABLED || tradeMode==SYMBOL_TRADE_MODE_CLOSEONLY)
+      return false;
+   double pointSize=SymbolInfoDouble(_Symbol,SYMBOL_POINT);
+   long stopsLevel=SymbolInfoInteger(_Symbol,SYMBOL_TRADE_STOPS_LEVEL);
+   double minStopDistance=(stopsLevel+1)*pointSize;
+   double slPrice=0.0,tpPrice=0.0;
+   bool isBuy=(type==ORDER_TYPE_BUY);
+   if(isBuy)
+   {
+      slPrice=NormalizePriceToTick(MathMin(tick.ask-slDist,tick.bid-minStopDistance),false);
+      tpPrice=NormalizePriceToTick(MathMax(tick.ask+tpDist,tick.bid+minStopDistance),true);
+   }
+   else
+   {
+      slPrice=NormalizePriceToTick(MathMax(tick.bid+slDist,tick.ask+minStopDistance),true);
+      tpPrice=NormalizePriceToTick(MathMin(tick.bid-tpDist,tick.ask-minStopDistance),false);
+   }
+   double effectiveStopDistance=MathAbs((isBuy ? tick.ask : tick.bid)-slPrice);
+   double lots=LotsForRisk(effectiveStopDistance);
+   if(lots<=0.0 || slPrice<=0.0 || tpPrice<=0.0) return false;
    int digits=(int)SymbolInfoInteger(_Symbol,SYMBOL_DIGITS);
    MqlTradeRequest req={};
    MqlTradeResult res={};
@@ -170,8 +202,8 @@ bool SendEntry(ENUM_ORDER_TYPE type,double atr)
    req.volume=lots;
    req.type=type;
    req.price=(type==ORDER_TYPE_BUY ? tick.ask : tick.bid);
-   req.sl=NormalizeDouble(type==ORDER_TYPE_BUY ? req.price-slDist : req.price+slDist,digits);
-   req.tp=NormalizeDouble(type==ORDER_TYPE_BUY ? req.price+tpDist : req.price-tpDist,digits);
+   req.sl=NormalizeDouble(slPrice,digits);
+   req.tp=NormalizeDouble(tpPrice,digits);
    req.deviation=InpDeviationPoints;
    long filling=SymbolInfoInteger(_Symbol,SYMBOL_FILLING_MODE);
    if((filling & SYMBOL_FILLING_FOK)==SYMBOL_FILLING_FOK)
@@ -231,6 +263,19 @@ void UpdatePanel()
 }
 int OnInit()
 {
+   if(InpRiskPercent<=0.0 || InpRiskPercent>5.0 ||
+      InpFastEMA<2 || InpTrendEMA<=InpFastEMA || InpSlowEMA<=InpTrendEMA ||
+      InpRSIPeriod<2 || InpATRPeriod<2 ||
+      InpBuyRSIMin<0.0 || InpBuyRSIMax>100.0 || InpBuyRSIMin>=InpBuyRSIMax ||
+      InpSellRSIMin<0.0 || InpSellRSIMax>100.0 || InpSellRSIMin>=InpSellRSIMax ||
+      InpStopATR<=0.0 || InpTargetATR<=0.0 ||
+      InpMaxSpreadPoints<0 || InpMaxTradesPerDay<1 ||
+      InpMaxDailyLossPercent<=0.0 || InpMaxDailyLossPercent>100.0 ||
+      InpDeviationPoints<0)
+   {
+      Print("TradeVault: invalid input parameters. Check the EA inputs.");
+      return INIT_PARAMETERS_INCORRECT;
+   }
    // Indicator series may still be loading when the tester initializes.
    EnsureIndicators();
    ResetDailyGuard();
