@@ -36,7 +36,10 @@ jobs:
           if ($dataTerminal) {
             $includeSrc = Join-Path $mtroot "MQL5\\Include"
             $includeDst = Join-Path $dataTerminal.FullName "MQL5\\Include"
-            if (Test-Path $includeSrc) { Copy-Item $includeSrc $includeDst -Recurse -Force }
+            New-Item -ItemType Directory -Force -Path $includeDst | Out-Null
+            if (Test-Path $includeSrc) { Copy-Item (Join-Path $includeSrc "*") $includeDst -Recurse -Force }
+            "MT5 include destination: $includeDst"
+            "Trade include exists: $(Test-Path (Join-Path $includeDst "Trade\\Trade.mqh"))"
           }
       - name: Compile Expert Advisor and screenshot-enabled build
         shell: pwsh
