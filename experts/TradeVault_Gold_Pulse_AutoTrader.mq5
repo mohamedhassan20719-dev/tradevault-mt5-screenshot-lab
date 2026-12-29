@@ -24,7 +24,6 @@ input int InpMaxTradesPerDay = 3;
 input double InpMaxDailyLossPercent = 3.0;
 input ulong InpMagic = 29122601;
 input int InpDeviationPoints = 30;
-input bool InpGoldSymbolOnly = false;
 
 int hFast=INVALID_HANDLE, hTrend=INVALID_HANDLE, hSlow=INVALID_HANDLE, hRSI=INVALID_HANDLE, hATR=INVALID_HANDLE;
 datetime lastBar=0;
@@ -33,12 +32,6 @@ int dayOfYear=-1;
 double dayStartEquity=0.0;
 string panel="TV_GOLD_PULSE_PANEL";
 
-bool IsGold()
-{
-   string s=_Symbol;
-   StringToUpper(s);
-   return (StringFind(s,"XAU")>=0 || StringFind(s,"GOLD")>=0);
-}
 void ResetDailyGuard()
 {
    MqlDateTime dt; TimeToStruct(TimeCurrent(),dt);
@@ -306,7 +299,6 @@ void OnTick()
 {
    UpdatePanel();
    if(!EnsureIndicators()) return;
-   if(InpGoldSymbolOnly && !IsGold()) return;
    if(!NewBar() || !DailyGuardOK() || HasOurPosition()) return;
    if(Bars(_Symbol,InpSignalTimeframe)<InpSlowEMA+10) return;
    double fast1=Buf(hFast,1),fast2=Buf(hFast,2);
