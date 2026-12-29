@@ -115,8 +115,39 @@ bool HasOurPosition()
    }
    return false;
 }
+bool IsTradeSessionOpen()
+{
+   MqlDateTime nowParts;
+   TimeToStruct(TimeCurrent(),nowParts);
+   ENUM_DAY_OF_WEEK day=(ENUM_DAY_OF_WEEK)nowParts.day_of_week;
+   int nowSec=nowParts.hour*3600+nowParts.min*60+nowParts.sec;
+   bool scheduleFound=false;
+   for(uint i=0;i<16;i++)
+   {
+      datetime sessionFrom=0,sessionTo=0;
+      if(!SymbolInfoSessionTrade(_Symbol,day,i,sessionFrom,sessionTo))
+         break;
+      scheduleFound=true;
+      MqlDateTime fromParts,toParts;
+      TimeToStruct(sessionFrom,fromParts);
+      TimeToStruct(sessionTo,toParts);
+      int fromSec=fromParts.hour*3600+fromParts.min*60+fromParts.sec;
+      int toSec=toParts.hour*3600+toParts.min*60+toParts.sec;
+      if(fromSec<=toSec)
+      {
+         if(nowSec>=fromSec && nowSec<toSec) return true;
+      }
+      else
+      {
+         if(nowSec>=fromSec || nowSec<toSec) return true;
+      }
+   }
+   // Some brokers do not publish a session schedule; let the server validate then.
+   return !scheduleFound;
+}
 bool SendEntry(ENUM_ORDER_TYPE type,double atr)
 {
+   if(!IsTradeSessionOpen()) return false;
    MqlTick tick;
    if(!SymbolInfoTick(_Symbol,tick)) return false;
    double point=SymbolInfoDouble(_Symbol,SYMBOL_POINT);
