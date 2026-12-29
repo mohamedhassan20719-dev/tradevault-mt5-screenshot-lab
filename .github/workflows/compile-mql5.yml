@@ -37,7 +37,7 @@ jobs:
         shell: pwsh
         run: |
           $source = Join-Path $env:GITHUB_WORKSPACE "experts\TradeVault_Gold_Pulse_AutoTrader.mq5"
-          $output = Join-Path $env:GITHUB_WORKSPACE "TradeVault_Gold_Pulse_AutoTrader.ex5"
+          $output = Join-Path (Split-Path $source -Parent) "TradeVault_Gold_Pulse_AutoTrader.ex5"
           $log = Join-Path $env:GITHUB_WORKSPACE "compile.log"
           & $env:METAEDITOR "/compile:$source" "/log:$log"
           Start-Sleep -Seconds 3
@@ -52,7 +52,7 @@ jobs:
         with:
           name: TradeVault-Gold-Pulse-EX5
           path: |
-            TradeVault_Gold_Pulse_AutoTrader.ex5
+            experts/TradeVault_Gold_Pulse_AutoTrader.ex5
             compile.log
           if-no-files-found: error
           retention-days: 7
