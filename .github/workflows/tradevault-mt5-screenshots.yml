@@ -1,0 +1,78 @@
+name: TradeVault MT5 Screenshot Build
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "experts/**"
+      - ".github/workflows/tradevault-mt5-screenshots.yml"
+
+jobs:
+  mt5-screenshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Wine, Xvfb and utilities
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          sudo apt-get install -y wine64 wine32 xvfb xauth wget unzip
+      - name: Install MetaTrader 5
+        run: |
+          mkdir -p "$HOME/mt5"
+          wget -q https://download.mql5.com/cdn/web/metaquotes.software.corp/mt5/mt5setup.exe -O /tmp/mt5setup.exe
+          export WINEPREFIX="$HOME/.wine"
+          export WINEDEBUG=-all
+          wineboot -i
+          timeout 240s xvfb-run -a wine /tmp/mt5setup.exe /auto || true
+          sleep 20
+          find "$HOME/.wine/drive_c" -iname terminal64.exe -o -iname metaeditor64.exe | tee /tmp/mt5-paths.txt
+      - name: Compile the Expert Advisor
+        run: |
+          export WINEPREFIX="$HOME/.wine"
+          export WINEDEBUG=-all
+          METAEDITOR="$(grep -i 'metaeditor64.exe' /tmp/mt5-paths.txt | head -1)"
+          TERMINAL="$(grep -i 'terminal64.exe' /tmp/mt5-paths.txt | head -1)"
+          test -n "$METAEDITOR" && test -n "$TERMINAL"
+          MTROOT="$(dirname "$TERMINAL")"
+          mkdir -p "$MTROOT/MQL5/Experts/TradeVault"
+          cp experts/TradeVault_Smart_Manager_Pro.mq5 "$MTROOT/MQL5/Experts/TradeVault/"
+          xvfb-run -a wine "$METAEDITOR" /compile:"$MTROOT/MQL5/Experts/TradeVault/TradeVault_Smart_Manager_Pro.mq5" /log
+          test -f "$MTROOT/MQL5/Experts/TradeVault/TradeVault_Smart_Manager_Pro.ex5"
+          echo "MTROOT=$MTROOT" >> "$GITHUB_ENV"
+      - name: Prepare chart and screenshot capture expert
+        run: |
+          cat > "$MTROOT/MQL5/Experts/TradeVault/TradeVault_Capture.mq5" <<'EOF'
+          #property strict
+          int OnInit(){ EventSetTimer(12); return INIT_SUCCEEDED; }
+          void OnTimer(){ ChartRedraw(0); ChartScreenShot(0,"TradeVault_Smart_Manager_Pro.png",1920,1080,ALIGN_RIGHT); EventKillTimer(); ExpertRemove(); }
+          void OnDeinit(const int reason){ EventKillTimer(); }
+          void OnTick(){}
+          EOF
+          export WINEPREFIX="$HOME/.wine"
+          METAEDITOR="$(grep -i 'metaeditor64.exe' /tmp/mt5-paths.txt | head -1)"
+          xvfb-run -a wine "$METAEDITOR" /compile:"$MTROOT/MQL5/Experts/TradeVault/TradeVault_Capture.mq5" /log
+          mkdir -p "$MTROOT/MQL5/Profiles/Charts"
+          cat > /tmp/startup.ini <<EOF
+          [StartUp]
+          Symbol=EURUSD
+          Period=M1
+          Expert=TradeVault\\TradeVault_Smart_Manager_Pro
+          EOF
+          echo "MTROOT=$MTROOT" >> "$GITHUB_ENV"
+      - name: Launch terminal and capture chart
+        run: |
+          export WINEPREFIX="$HOME/.wine"
+          export WINEDEBUG=-all
+          TERMINAL="$(grep -i 'terminal64.exe' /tmp/mt5-paths.txt | head -1)"
+          timeout 90s xvfb-run -a wine "$TERMINAL" /portable /config:/tmp/startup.ini || true
+          find "$MTROOT" -iname 'TradeVault_Smart_Manager_Pro.png' -size +10k -print -exec cp {} ./TradeVault_Smart_Manager_Pro.png \;
+      - name: Upload screenshot and compile logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tradevault-mt5-screenshots
+          path: |
+            TradeVault_Smart_Manager_Pro.png
+            **/*.log
+          if-no-files-found: warn
