@@ -87,20 +87,58 @@ double NormalizePriceToTick(double price,bool roundUp)
    double rounded=(roundUp ? MathCeil(units-1e-10) : MathFloor(units+1e-10))*tickSize;
    return NormalizeDouble(rounded,(int)SymbolInfoInteger(_Symbol,SYMBOL_DIGITS));
 }
-double NormalizeLots(double lots)
+double DirectionalExposure(ENUM_ORDER_TYPE type)
+{
+   double exposure=0.0;
+   bool wantBuy=(type==ORDER_TYPE_BUY);
+   for(int i=PositionsTotal()-1;i>=0;i--)
+   {
+      ulong ticket=PositionGetTicket(i);
+      if(ticket==0 || !PositionSelectByTicket(ticket)) continue;
+      if(PositionGetString(POSITION_SYMBOL)!=_Symbol) continue;
+      ENUM_POSITION_TYPE ptype=(ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE);
+      if((wantBuy && ptype==POSITION_TYPE_BUY) || (!wantBuy && ptype==POSITION_TYPE_SELL))
+         exposure+=PositionGetDouble(POSITION_VOLUME);
+   }
+   for(int i=OrdersTotal()-1;i>=0;i--)
+   {
+      ulong ticket=OrderGetTicket(i);
+      if(ticket==0) continue;
+      if(OrderGetString(ORDER_SYMBOL)!=_Symbol) continue;
+      ENUM_ORDER_TYPE otype=(ENUM_ORDER_TYPE)OrderGetInteger(ORDER_TYPE);
+      bool sameDirection=(wantBuy &&
+         (otype==ORDER_TYPE_BUY_LIMIT || otype==ORDER_TYPE_BUY_STOP || otype==ORDER_TYPE_BUY_STOP_LIMIT)) ||
+         (!wantBuy &&
+         (otype==ORDER_TYPE_SELL_LIMIT || otype==ORDER_TYPE_SELL_STOP || otype==ORDER_TYPE_SELL_STOP_LIMIT));
+      if(sameDirection) exposure+=OrderGetDouble(ORDER_VOLUME_CURRENT);
+   }
+   return exposure;
+}
+double NormalizeLots(double lots,ENUM_ORDER_TYPE type)
 {
    double minv=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MIN);
    double maxv=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MAX);
    double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
+   double limit=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_LIMIT);
    if(step<=0.0 || minv<=0.0 || maxv<minv || lots<minv) return 0.0;
-   // Never force a risk-sized position up to the broker minimum.
+
+   // Respect both the per-deal maximum and the aggregate directional limit.
    lots=MathMin(maxv,lots);
+   if(limit>0.0)
+   {
+      double remaining=limit-DirectionalExposure(type);
+      if(remaining<minv) return 0.0;
+      lots=MathMin(lots,remaining);
+   }
+
+   // Never force a risk-sized position up to the broker minimum.
    lots=MathFloor((lots+1e-12)/step)*step;
    lots=NormalizeDouble(lots,VolumeDigits(step));
-   if(lots<minv) return 0.0;
+   if(lots<minv || lots>maxv+1e-10) return 0.0;
+   if(limit>0.0 && lots+DirectionalExposure(type)>limit+1e-8) return 0.0;
    return lots;
 }
-double LotsForRisk(double stopDistance)
+double LotsForRisk(double stopDistance,ENUM_ORDER_TYPE type)
 {
    if(InpRiskPercent<=0.0 || InpRiskPercent>5.0) return 0.0;
    double riskMoney=AccountInfoDouble(ACCOUNT_EQUITY)*InpRiskPercent/100.0;
@@ -110,7 +148,7 @@ double LotsForRisk(double stopDistance)
    if(tickVal<=0.0 || tickSize<=0.0 || stopDistance<=0.0) return 0.0;
    double lossPerLot=(stopDistance/tickSize)*tickVal;
    if(lossPerLot<=0.0) return 0.0;
-   return NormalizeLots(riskMoney/lossPerLot);
+   return NormalizeLots(riskMoney/lossPerLot,type);
 }
 bool HasOurPosition()
 {
@@ -184,7 +222,7 @@ bool SendEntry(ENUM_ORDER_TYPE type,double atr)
       tpPrice=NormalizePriceToTick(MathMin(tick.bid-tpDist,tick.ask-minStopDistance),false);
    }
    double effectiveStopDistance=MathAbs((isBuy ? tick.ask : tick.bid)-slPrice);
-   double lots=LotsForRisk(effectiveStopDistance);
+   double lots=LotsForRisk(effectiveStopDistance,type);
    if(lots<=0.0 || slPrice<=0.0 || tpPrice<=0.0) return false;
    int digits=(int)SymbolInfoInteger(_Symbol,SYMBOL_DIGITS);
    MqlTradeRequest req={};
@@ -217,7 +255,7 @@ bool SendEntry(ENUM_ORDER_TYPE type,double atr)
    if(requiredMargin>usableMargin && requiredMargin>0.0)
    {
       double affordableLots=lots*(usableMargin/requiredMargin);
-      lots=NormalizeLots(affordableLots);
+      lots=NormalizeLots(affordableLots,type);
       if(lots<=0.0) return false;
       req.volume=lots;
       if(!OrderCalcMargin(type,_Symbol,lots,req.price,requiredMargin))
