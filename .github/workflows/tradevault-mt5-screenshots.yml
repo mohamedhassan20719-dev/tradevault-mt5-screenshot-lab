@@ -24,6 +24,20 @@ jobs:
           $mtroot = $terminal.Directory.FullName
           "MTROOT=$mtroot" | Out-File -FilePath $env:GITHUB_ENV -Append
           "TERMINAL=$($terminal.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
+          $dataRoot = Join-Path $env:APPDATA "MetaQuotes\\Terminal"
+          New-Item -ItemType Directory -Force -Path $dataRoot | Out-Null
+          $dataTerminal = Get-ChildItem $dataRoot -Directory | Select-Object -First 1
+          if (-not $dataTerminal) {
+            Start-Process -FilePath $terminal.FullName -ArgumentList "/portable" -PassThru | Out-Null
+            Start-Sleep -Seconds 12
+            Get-Process terminal64 -ErrorAction SilentlyContinue | Stop-Process -Force
+            $dataTerminal = Get-ChildItem $dataRoot -Directory | Select-Object -First 1
+          }
+          if ($dataTerminal) {
+            $includeSrc = Join-Path $mtroot "MQL5\\Include"
+            $includeDst = Join-Path $dataTerminal.FullName "MQL5\\Include"
+            if (Test-Path $includeSrc) { Copy-Item $includeSrc $includeDst -Recurse -Force }
+          }
       - name: Compile Expert Advisor and screenshot-enabled build
         shell: pwsh
         run: |
