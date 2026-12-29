@@ -22,10 +22,16 @@ jobs:
           $installer = Join-Path $env:RUNNER_TEMP "mt5setup.exe"
           Invoke-WebRequest "https://download.mql5.com/cdn/web/metaquotes.software.corp/mt5/mt5setup.exe" -OutFile $installer
           $target = "C:\MT5"
-          $p = Start-Process -FilePath $installer -ArgumentList "/auto", "/path:$target" -PassThru -Wait
-          if ($p.ExitCode -ne 0) { throw "MetaTrader installer exited with code $($p.ExitCode)" }
-          $editor = Get-ChildItem -Path $target -Filter "metaeditor64.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $editor) { throw "MetaEditor64.exe was not found after installation." }
+          if ((Get-Item $installer).Length -lt 1000000) { throw "MetaTrader installer download is unexpectedly small." }
+          Get-AuthenticodeSignature $installer | Format-List
+          $p = Start-Process -FilePath $installer -ArgumentList @("/auto", "/path:$target") -PassThru -Wait
+          Write-Host "Installer exit code: $($p.ExitCode)"
+          $searchRoots = @($target, "C:\Program Files\MetaTrader 5", "C:\Program Files (x86)\MetaTrader 5", "$env:APPDATA\MetaQuotes")
+          $editor = Get-ChildItem -Path $searchRoots -Filter "metaeditor64.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $editor) {
+            Get-ChildItem -Path $target -Force -ErrorAction SilentlyContinue | Format-Table FullName,Length
+            throw "MetaEditor64.exe was not found. Installer exit code: $($p.ExitCode)"
+          }
           "METAEDITOR=$($editor.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - name: Compile EA
         shell: pwsh
