@@ -46,8 +46,8 @@ jobs:
           Path("/tmp/TradeVault_Smart_Manager_Pro.mq5").write_text(s)
           PY
           cp /tmp/TradeVault_Smart_Manager_Pro.mq5 "$MTROOT/MQL5/Experts/TradeVault/"
-          xvfb-run -a wine "$METAEDITOR" /compile:"$MTROOT/MQL5/Experts/TradeVault/TradeVault_Smart_Manager_Pro.mq5" /log
-          test -f "$MTROOT/MQL5/Experts/TradeVault/TradeVault_Smart_Manager_Pro.ex5"
+          timeout 120s xvfb-run -a wine "$METAEDITOR" /compile:"$MTROOT/MQL5/Experts/TradeVault/TradeVault_Smart_Manager_Pro.mq5" /log || true
+          test -f "$MTROOT/MQL5/Experts/TradeVault/TradeVault_Smart_Manager_Pro.ex5" || { echo "EX5 compilation failed; inspect MetaEditor log"; find "$MTROOT" -iname "*.log" -mmin -10 -exec tail -100 {} \;; exit 1; }
           echo "MTROOT=$MTROOT" >> "$GITHUB_ENV"
       - name: Prepare terminal startup
         run: |
