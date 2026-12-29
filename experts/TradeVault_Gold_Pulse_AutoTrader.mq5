@@ -232,8 +232,16 @@ bool SendEntry(ENUM_ORDER_TYPE type,double atr)
       if(requiredMargin>usableMargin) return false;
    }
 
+   MqlTradeCheckResult check={};
+   if(!OrderCheck(req,check))
+   {
+      PrintFormat("TradeVault: OrderCheck failed. retcode=%u, comment=%s",
+                  check.retcode,check.comment);
+      return false;
+   }
    if(!OrderSend(req,res)) return false;
-   if(res.retcode==TRADE_RETCODE_DONE || res.retcode==TRADE_RETCODE_PLACED)
+   if(res.retcode==TRADE_RETCODE_DONE || res.retcode==TRADE_RETCODE_DONE_PARTIAL ||
+      res.retcode==TRADE_RETCODE_PLACED)
    {
       tradesToday++;
       return true;
@@ -242,6 +250,9 @@ bool SendEntry(ENUM_ORDER_TYPE type,double atr)
 }
 void UpdatePanel()
 {
+   // The Market validator runs without visual mode; chart objects are unnecessary there.
+   if(MQLInfoInteger(MQL_TESTER) && !MQLInfoInteger(MQL_VISUAL_MODE))
+      return;
    ResetDailyGuard();
    string status=DailyGuardOK() ? "ACTIVE" : "DAILY LIMIT";
    string msg="TRADEVAULT GOLD PULSE\nSymbol: "+_Symbol+
