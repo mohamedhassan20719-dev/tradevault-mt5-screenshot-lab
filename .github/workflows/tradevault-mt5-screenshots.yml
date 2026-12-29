@@ -8,70 +8,69 @@ on:
 
 jobs:
   mt5-screenshots:
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
-      - name: Install Wine, Xvfb and utilities
-        run: |
-          sudo dpkg --add-architecture i386
-          sudo apt-get update
-          sudo apt-get install -y wine64 wine32 xvfb xauth wget unzip
       - name: Install MetaTrader 5
+        shell: pwsh
         run: |
-          mkdir -p "$HOME/mt5"
-          wget -q https://download.mql5.com/cdn/web/metaquotes.software.corp/mt5/mt5setup.exe -O /tmp/mt5setup.exe
-          export WINEPREFIX="$HOME/.wine"
-          export WINEDEBUG=-all
-          wineboot -i
-          timeout 240s xvfb-run -a wine /tmp/mt5setup.exe /auto || true
-          sleep 20
-          find "$HOME/.wine/drive_c" -iname terminal64.exe -o -iname metaeditor64.exe | tee /tmp/mt5-paths.txt
-      - name: Compile the Expert Advisor
+          $installer = "$env:TEMP\mt5setup.exe"
+          Invoke-WebRequest "https://download.mql5.com/cdn/web/metaquotes.software.corp/mt5/mt5setup.exe" -OutFile $installer
+          Start-Process -FilePath $installer -ArgumentList "/auto" -Wait
+          Start-Sleep -Seconds 15
+          $terminal = Get-ChildItem "C:\Program Files","C:\Program Files (x86)" -Filter terminal64.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $terminal) { throw "MetaTrader 5 terminal was not installed." }
+          $mtroot = $terminal.Directory.FullName
+          "MTROOT=$mtroot" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "TERMINAL=$($terminal.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: Compile Expert Advisor and screenshot-enabled build
+        shell: pwsh
         run: |
-          export WINEPREFIX="$HOME/.wine"
-          export WINEDEBUG=-all
-          METAEDITOR="$(grep -i 'metaeditor64.exe' /tmp/mt5-paths.txt | head -1)"
-          TERMINAL="$(grep -i 'terminal64.exe' /tmp/mt5-paths.txt | head -1)"
-          test -n "$METAEDITOR" && test -n "$TERMINAL"
-          MTROOT="$(dirname "$TERMINAL")"
-          mkdir -p "$MTROOT/MQL5/Experts/TradeVault"
-          python3 - <<'PY'
-          from pathlib import Path
-          p=Path("experts/TradeVault_Smart_Manager_Pro.mq5")
-          s=p.read_text()
-          s=s.replace("   UpdatePanel();\n   return(INIT_SUCCEEDED);", "   UpdatePanel();\n   EventSetTimer(12);\n   return(INIT_SUCCEEDED);")
-          s=s.replace("void OnDeinit(const int reason)\n{\n   ObjectDelete(0, PANEL_NAME);", "void OnDeinit(const int reason)\n{\n   EventKillTimer();\n   ObjectDelete(0, PANEL_NAME);")
-          s += '\\nvoid OnTimer()\\n{\\n   ChartRedraw(0);\\n   ChartScreenShot(0, \\"TradeVault_Smart_Manager_Pro.png\\", 1920, 1080, ALIGN_RIGHT);\\n   EventKillTimer();\\n}\\n'
-          Path("/tmp/TradeVault_Smart_Manager_Pro.mq5").write_text(s)
-          PY
-          cp /tmp/TradeVault_Smart_Manager_Pro.mq5 "$MTROOT/MQL5/Experts/TradeVault/"
-          timeout 120s xvfb-run -a wine "$METAEDITOR" /compile:"$MTROOT/MQL5/Experts/TradeVault/TradeVault_Smart_Manager_Pro.mq5" /log || true
-          test -f "$MTROOT/MQL5/Experts/TradeVault/TradeVault_Smart_Manager_Pro.ex5" || { echo "EX5 compilation failed; inspect MetaEditor log"; find "$MTROOT" -iname "*.log" -mmin -10 -exec tail -100 {} \;; exit 1; }
-          echo "MTROOT=$MTROOT" >> "$GITHUB_ENV"
-      - name: Prepare terminal startup
+          $experts = Join-Path $env:MTROOT "MQL5\Experts\TradeVault"
+          New-Item -ItemType Directory -Force -Path $experts | Out-Null
+          $src = Get-Content "experts\TradeVault_Smart_Manager_Pro.mq5" -Raw
+          $src = $src.Replace("   UpdatePanel();`r`n   return(INIT_SUCCEEDED);", "   UpdatePanel();`r`n   EventSetTimer(12);`r`n   return(INIT_SUCCEEDED);")
+          $src = $src.Replace("void OnDeinit(const int reason)`r`n{`r`n   ObjectDelete(0, PANEL_NAME);", "void OnDeinit(const int reason)`r`n{`r`n   EventKillTimer();`r`n   ObjectDelete(0, PANEL_NAME);")
+          $src += "`r`nvoid OnTimer()`r`n{`r`n   ChartRedraw(0);`r`n   ChartScreenShot(0, `"TradeVault_Smart_Manager_Pro.png`", 1920, 1080, ALIGN_RIGHT);`r`n   EventKillTimer();`r`n}`r`n"
+          $mq5 = Join-Path $experts "TradeVault_Smart_Manager_Pro.mq5"
+          Set-Content -Path $mq5 -Value $src -Encoding utf8
+          $editor = Join-Path $env:MTROOT "MetaEditor64.exe"
+          Start-Process -FilePath $editor -ArgumentList "/compile:`"$mq5`"", "/log" -Wait
+          Start-Sleep -Seconds 3
+          $ex5 = Join-Path $experts "TradeVault_Smart_Manager_Pro.ex5"
+          if (-not (Test-Path $ex5)) {
+            Get-ChildItem $env:MTROOT -Filter "*.log" -Recurse -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName -Tail 80 }
+            throw "EX5 compilation failed."
+          }
+      - name: Configure terminal
+        shell: pwsh
         run: |
-          mkdir -p "$MTROOT/MQL5/Profiles/Charts"
-          cat > /tmp/startup.ini <<EOF
+          $cfg = @"
           [StartUp]
           Symbol=EURUSD
           Period=M1
-          Expert=TradeVault\\TradeVault_Smart_Manager_Pro
-          EOF
-          echo "MTROOT=$MTROOT" >> "$GITHUB_ENV"
-      - name: Launch terminal and capture chart
+          Expert=TradeVault\TradeVault_Smart_Manager_Pro
+          "@
+          Set-Content "$env:TEMP\tradevault-startup.ini" $cfg -Encoding ascii
+      - name: Launch MT5 and capture chart
+        shell: pwsh
         run: |
-          export WINEPREFIX="$HOME/.wine"
-          export WINEDEBUG=-all
-          TERMINAL="$(grep -i 'terminal64.exe' /tmp/mt5-paths.txt | head -1)"
-          timeout 90s xvfb-run -a wine "$TERMINAL" /portable /config:/tmp/startup.ini || true
-          find "$MTROOT" -iname 'TradeVault_Smart_Manager_Pro.png' -size +10k -print -exec cp {} ./TradeVault_Smart_Manager_Pro.png \;
-      - name: Upload screenshot and compile logs
+          $launchArgs = @("/portable", "/config:$env:TEMP\tradevault-startup.ini")
+          $p = Start-Process -FilePath $env:TERMINAL -ArgumentList $launchArgs -PassThru
+          Start-Sleep -Seconds 50
+          $files = Join-Path $env:MTROOT "MQL5\Files"
+          $shot = Join-Path $files "TradeVault_Smart_Manager_Pro.png"
+          if (-not (Test-Path $shot)) {
+            Get-ChildItem $env:MTROOT -Filter "TradeVault_Smart_Manager_Pro.png" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 3 | ForEach-Object { Copy-Item $_.FullName $shot -Force }
+          }
+          if (-not (Test-Path $shot)) { throw "MT5 did not create the chart screenshot." }
+          Copy-Item $shot ".\TradeVault_Smart_Manager_Pro.png" -Force
+          if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+      - name: Upload screenshot
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: tradevault-mt5-screenshots
-          path: |
-            TradeVault_Smart_Manager_Pro.png
-            **/*.log
+          path: TradeVault_Smart_Manager_Pro.png
           if-no-files-found: warn
