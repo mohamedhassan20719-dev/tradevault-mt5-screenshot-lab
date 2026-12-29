@@ -64,7 +64,7 @@ class SourceSafetyTests(unittest.TestCase):
 
     def test_volume_is_rounded_down_and_minimum_is_not_forced(self):
         self.assertRegex(SRC, r"MathFloor\(\(lots\+1e-12\)/step\)\*step")
-        self.assertIn("if(lots<minv) return 0.0;", SRC)
+        self.assertIn("if(lots<minv || lots>maxv+1e-10) return 0.0;", SRC)
         self.assertNotRegex(SRC, r"lots\s*=\s*minv\s*;")
 
     def test_risk_sizing_uses_effective_stop_and_order_type(self):
