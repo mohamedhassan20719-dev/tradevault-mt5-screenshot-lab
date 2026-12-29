@@ -1,0 +1,204 @@
+//+------------------------------------------------------------------+
+//| TradeVault Gold Pulse AutoTrader                                 |
+//| Automated XAUUSD trend-pullback EA for MetaTrader 5               |
+//+------------------------------------------------------------------+
+#property strict
+#property version   "1.00"
+#property description "Automated XAUUSD trend-pullback EA with ATR exits and account risk guards."
+
+input ENUM_TIMEFRAMES InpSignalTimeframe = PERIOD_M15;
+input double InpRiskPercent = 0.50;
+input int InpFastEMA = 20;
+input int InpTrendEMA = 50;
+input int InpSlowEMA = 200;
+input int InpRSIPeriod = 14;
+input double InpBuyRSIMin = 52.0;
+input double InpBuyRSIMax = 68.0;
+input double InpSellRSIMin = 32.0;
+input double InpSellRSIMax = 48.0;
+input int InpATRPeriod = 14;
+input double InpStopATR = 2.0;
+input double InpTargetATR = 3.0;
+input int InpMaxSpreadPoints = 100;
+input int InpMaxTradesPerDay = 3;
+input double InpMaxDailyLossPercent = 3.0;
+input ulong InpMagic = 29122601;
+input int InpDeviationPoints = 30;
+input bool InpGoldSymbolOnly = true;
+
+int hFast=INVALID_HANDLE, hTrend=INVALID_HANDLE, hSlow=INVALID_HANDLE, hRSI=INVALID_HANDLE, hATR=INVALID_HANDLE;
+datetime lastBar=0;
+int tradesToday=0;
+int dayOfYear=-1;
+double dayStartEquity=0.0;
+string panel="TV_GOLD_PULSE_PANEL";
+
+bool IsGold()
+{
+   string s=_Symbol;
+   StringToUpper(s);
+   return (StringFind(s,"XAU")>=0 || StringFind(s,"GOLD")>=0);
+}
+void ResetDailyGuard()
+{
+   MqlDateTime dt; TimeToStruct(TimeCurrent(),dt);
+   if(dayOfYear!=dt.day_of_year)
+   {
+      dayOfYear=dt.day_of_year;
+      dayStartEquity=AccountInfoDouble(ACCOUNT_EQUITY);
+      tradesToday=0;
+   }
+}
+bool DailyGuardOK()
+{
+   ResetDailyGuard();
+   if(dayStartEquity<=0.0) return false;
+   double lossPct=(dayStartEquity-AccountInfoDouble(ACCOUNT_EQUITY))/dayStartEquity*100.0;
+   return (lossPct<InpMaxDailyLossPercent && tradesToday<InpMaxTradesPerDay);
+}
+bool NewBar()
+{
+   datetime t=iTime(_Symbol,InpSignalTimeframe,0);
+   if(t==0 || t==lastBar) return false;
+   lastBar=t;
+   return true;
+}
+double Buf(int handle,int shift)
+{
+   double a[];
+   ArraySetAsSeries(a,true);
+   if(CopyBuffer(handle,0,shift,1,a)!=1) return EMPTY_VALUE;
+   return a[0];
+}
+double NormalizeLots(double lots)
+{
+   double minv=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MIN);
+   double maxv=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MAX);
+   double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
+   if(step<=0.0) return 0.0;
+   lots=MathMax(minv,MathMin(maxv,lots));
+   lots=MathFloor(lots/step)*step;
+   int d=2;
+   if(step<0.01) d=3;
+   if(step<0.001) d=4;
+   return NormalizeDouble(lots,d);
+}
+double LotsForRisk(double stopDistance)
+{
+   double riskMoney=AccountInfoDouble(ACCOUNT_EQUITY)*InpRiskPercent/100.0;
+   double tickVal=SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_VALUE_LOSS);
+   if(tickVal<=0.0) tickVal=SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_VALUE);
+   double tickSize=SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_SIZE);
+   if(tickVal<=0.0 || tickSize<=0.0 || stopDistance<=0.0) return 0.0;
+   double lossPerLot=(stopDistance/tickSize)*tickVal;
+   if(lossPerLot<=0.0) return 0.0;
+   return NormalizeLots(riskMoney/lossPerLot);
+}
+bool HasOurPosition()
+{
+   for(int i=PositionsTotal()-1;i>=0;i--)
+   {
+      ulong ticket=PositionGetTicket(i);
+      if(ticket==0 || !PositionSelectByTicket(ticket)) continue;
+      if(PositionGetString(POSITION_SYMBOL)==_Symbol && (ulong)PositionGetInteger(POSITION_MAGIC)==InpMagic)
+         return true;
+   }
+   return false;
+}
+bool SendEntry(ENUM_ORDER_TYPE type,double atr)
+{
+   MqlTick tick;
+   if(!SymbolInfoTick(_Symbol,tick)) return false;
+   double point=SymbolInfoDouble(_Symbol,SYMBOL_POINT);
+   if(point<=0.0) return false;
+   double spread=(tick.ask-tick.bid)/point;
+   if(spread>InpMaxSpreadPoints) return false;
+   double slDist=atr*InpStopATR, tpDist=atr*InpTargetATR;
+   double lots=LotsForRisk(slDist);
+   if(lots<=0.0) return false;
+   int digits=(int)SymbolInfoInteger(_Symbol,SYMBOL_DIGITS);
+   MqlTradeRequest req={};
+   MqlTradeResult res={};
+   req.action=TRADE_ACTION_DEAL;
+   req.symbol=_Symbol;
+   req.magic=InpMagic;
+   req.volume=lots;
+   req.type=type;
+   req.price=(type==ORDER_TYPE_BUY ? tick.ask : tick.bid);
+   req.sl=NormalizeDouble(type==ORDER_TYPE_BUY ? req.price-slDist : req.price+slDist,digits);
+   req.tp=NormalizeDouble(type==ORDER_TYPE_BUY ? req.price+tpDist : req.price-tpDist,digits);
+   req.deviation=InpDeviationPoints;
+   req.type_filling=(ENUM_ORDER_TYPE_FILLING)SymbolInfoInteger(_Symbol,SYMBOL_FILLING_MODE);
+   req.comment="TradeVault Gold Pulse";
+   if(!OrderSend(req,res)) return false;
+   if(res.retcode==TRADE_RETCODE_DONE || res.retcode==TRADE_RETCODE_PLACED)
+   {
+      tradesToday++;
+      return true;
+   }
+   return false;
+}
+void UpdatePanel()
+{
+   ResetDailyGuard();
+   string status=DailyGuardOK() ? "ACTIVE" : "DAILY LIMIT";
+   string msg="TRADEVAULT GOLD PULSE\nSymbol: "+_Symbol+
+      "\nTimeframe: "+EnumToString(InpSignalTimeframe)+
+      "\nRisk/trade: "+DoubleToString(InpRiskPercent,2)+"%"+
+      "\nTrades today: "+IntegerToString(tradesToday)+"/"+IntegerToString(InpMaxTradesPerDay)+
+      "\nStatus: "+status;
+   if(ObjectFind(0,panel)<0)
+   {
+      ObjectCreate(0,panel,OBJ_LABEL,0,0,0);
+      ObjectSetInteger(0,panel,OBJPROP_CORNER,CORNER_LEFT_UPPER);
+      ObjectSetInteger(0,panel,OBJPROP_XDISTANCE,12);
+      ObjectSetInteger(0,panel,OBJPROP_YDISTANCE,18);
+      ObjectSetInteger(0,panel,OBJPROP_FONTSIZE,10);
+      ObjectSetInteger(0,panel,OBJPROP_COLOR,clrWhite);
+      ObjectSetString(0,panel,OBJPROP_FONT,"Arial");
+   }
+   ObjectSetString(0,panel,OBJPROP_TEXT,msg);
+}
+int OnInit()
+{
+   if(InpGoldSymbolOnly && !IsGold()) return INIT_FAILED;
+   hFast=iMA(_Symbol,InpSignalTimeframe,InpFastEMA,0,MODE_EMA,PRICE_CLOSE);
+   hTrend=iMA(_Symbol,InpSignalTimeframe,InpTrendEMA,0,MODE_EMA,PRICE_CLOSE);
+   hSlow=iMA(_Symbol,InpSignalTimeframe,InpSlowEMA,0,MODE_EMA,PRICE_CLOSE);
+   hRSI=iRSI(_Symbol,InpSignalTimeframe,InpRSIPeriod,PRICE_CLOSE);
+   hATR=iATR(_Symbol,InpSignalTimeframe,InpATRPeriod);
+   if(hFast==INVALID_HANDLE || hTrend==INVALID_HANDLE || hSlow==INVALID_HANDLE || hRSI==INVALID_HANDLE || hATR==INVALID_HANDLE)
+      return INIT_FAILED;
+   ResetDailyGuard();
+   UpdatePanel();
+   return INIT_SUCCEEDED;
+}
+void OnDeinit(const int reason)
+{
+   if(hFast!=INVALID_HANDLE) IndicatorRelease(hFast);
+   if(hTrend!=INVALID_HANDLE) IndicatorRelease(hTrend);
+   if(hSlow!=INVALID_HANDLE) IndicatorRelease(hSlow);
+   if(hRSI!=INVALID_HANDLE) IndicatorRelease(hRSI);
+   if(hATR!=INVALID_HANDLE) IndicatorRelease(hATR);
+   ObjectDelete(0,panel);
+}
+void OnTick()
+{
+   UpdatePanel();
+   if(!NewBar() || !DailyGuardOK() || HasOurPosition()) return;
+   if(Bars(_Symbol,InpSignalTimeframe)<InpSlowEMA+10) return;
+   double fast1=Buf(hFast,1),fast2=Buf(hFast,2);
+   double trend1=Buf(hTrend,1),slow1=Buf(hSlow,1);
+   double rsi1=Buf(hRSI,1),atr1=Buf(hATR,1);
+   if(fast1==EMPTY_VALUE || fast2==EMPTY_VALUE || trend1==EMPTY_VALUE || slow1==EMPTY_VALUE || rsi1==EMPTY_VALUE || atr1==EMPTY_VALUE || atr1<=0.0) return;
+   double close1=iClose(_Symbol,InpSignalTimeframe,1);
+   double close2=iClose(_Symbol,InpSignalTimeframe,2);
+   bool upTrend=(close1>trend1 && trend1>slow1);
+   bool downTrend=(close1<trend1 && trend1<slow1);
+   bool bullishPullback=(close2<=fast2 && close1>fast1);
+   bool bearishPullback=(close2>=fast2 && close1<fast1);
+   if(upTrend && bullishPullback && rsi1>=InpBuyRSIMin && rsi1<=InpBuyRSIMax)
+      SendEntry(ORDER_TYPE_BUY,atr1);
+   else if(downTrend && bearishPullback && rsi1>=InpSellRSIMin && rsi1<=InpSellRSIMax)
+      SendEntry(ORDER_TYPE_SELL,atr1);
+}
