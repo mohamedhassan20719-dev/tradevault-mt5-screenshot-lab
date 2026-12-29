@@ -1,0 +1,49 @@
+name: TradeVault Gold Pulse EX5 Build
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "experts/TradeVault_Gold_Pulse_AutoTrader.mq5"
+      - ".github/workflows/gold-pulse-build.yml"
+jobs:
+  compile:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install MetaTrader 5
+        shell: pwsh
+        run: |
+          $installer = "$env:TEMP\mt5setup.exe"
+          Invoke-WebRequest "https://download.mql5.com/cdn/web/metaquotes.software.corp/mt5/mt5setup.exe" -OutFile $installer
+          Start-Process -FilePath $installer -ArgumentList "/auto" -Wait
+          Start-Sleep -Seconds 15
+          $terminal = Get-ChildItem "C:\Program Files","C:\Program Files (x86)" -Filter terminal64.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $terminal) { throw "MetaTrader 5 terminal was not installed." }
+          $mtroot = $terminal.Directory.FullName
+          "MTROOT=$mtroot" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: Compile Gold Pulse EA
+        shell: pwsh
+        run: |
+          $experts = Join-Path $env:MTROOT "MQL5\Experts\TradeVault"
+          New-Item -ItemType Directory -Force -Path $experts | Out-Null
+          $mq5 = Join-Path $experts "TradeVault_Gold_Pulse_AutoTrader.mq5"
+          Copy-Item "experts\TradeVault_Gold_Pulse_AutoTrader.mq5" $mq5 -Force
+          $editor = Join-Path $env:MTROOT "MetaEditor64.exe"
+          $log = Join-Path $env:TEMP "gold-pulse-compile.log"
+          Start-Process -FilePath $editor -ArgumentList "/compile:`"$mq5`"", "/log:`"$log`"" -Wait
+          Start-Sleep -Seconds 3
+          $ex5 = Join-Path $experts "TradeVault_Gold_Pulse_AutoTrader.ex5"
+          if (-not (Test-Path $ex5)) {
+            if (Test-Path $log) { Get-Content $log -Tail 120 }
+            throw "EX5 compilation failed."
+          }
+          Copy-Item $ex5 ".\TradeVault_Gold_Pulse_AutoTrader.ex5" -Force
+          Copy-Item "experts\TradeVault_Gold_Pulse_AutoTrader.mq5" ".\TradeVault_Gold_Pulse_AutoTrader.mq5" -Force
+      - name: Upload compiled files
+        uses: actions/upload-artifact@v4
+        with:
+          name: TradeVault-Gold-Pulse-EX5
+          path: |
+            TradeVault_Gold_Pulse_AutoTrader.ex5
+            TradeVault_Gold_Pulse_AutoTrader.mq5
