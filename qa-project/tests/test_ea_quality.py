@@ -2,7 +2,7 @@ import pathlib
 import re
 import unittest
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
+ROOT = pathlib.Path(__file__).resolve().parents[2]
 EA = ROOT / "experts" / "TradeVault_Gold_Pulse_AutoTrader.mq5"
 SRC = EA.read_text(encoding="utf-8")
 
