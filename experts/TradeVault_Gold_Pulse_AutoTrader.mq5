@@ -63,6 +63,16 @@ bool NewBar()
    lastBar=t;
    return true;
 }
+bool EnsureIndicators()
+{
+   if(hFast==INVALID_HANDLE)  hFast=iMA(_Symbol,InpSignalTimeframe,InpFastEMA,0,MODE_EMA,PRICE_CLOSE);
+   if(hTrend==INVALID_HANDLE) hTrend=iMA(_Symbol,InpSignalTimeframe,InpTrendEMA,0,MODE_EMA,PRICE_CLOSE);
+   if(hSlow==INVALID_HANDLE)  hSlow=iMA(_Symbol,InpSignalTimeframe,InpSlowEMA,0,MODE_EMA,PRICE_CLOSE);
+   if(hRSI==INVALID_HANDLE)   hRSI=iRSI(_Symbol,InpSignalTimeframe,InpRSIPeriod,PRICE_CLOSE);
+   if(hATR==INVALID_HANDLE)   hATR=iATR(_Symbol,InpSignalTimeframe,InpATRPeriod);
+   return (hFast!=INVALID_HANDLE && hTrend!=INVALID_HANDLE &&
+           hSlow!=INVALID_HANDLE && hRSI!=INVALID_HANDLE && hATR!=INVALID_HANDLE);
+}
 double Buf(int handle,int shift)
 {
    double a[];
@@ -128,7 +138,13 @@ bool SendEntry(ENUM_ORDER_TYPE type,double atr)
    req.sl=NormalizeDouble(type==ORDER_TYPE_BUY ? req.price-slDist : req.price+slDist,digits);
    req.tp=NormalizeDouble(type==ORDER_TYPE_BUY ? req.price+tpDist : req.price-tpDist,digits);
    req.deviation=InpDeviationPoints;
-   req.type_filling=(ENUM_ORDER_TYPE_FILLING)SymbolInfoInteger(_Symbol,SYMBOL_FILLING_MODE);
+   long filling=SymbolInfoInteger(_Symbol,SYMBOL_FILLING_MODE);
+   if((filling & SYMBOL_FILLING_FOK)==SYMBOL_FILLING_FOK)
+      req.type_filling=ORDER_FILLING_FOK;
+   else if((filling & SYMBOL_FILLING_IOC)==SYMBOL_FILLING_IOC)
+      req.type_filling=ORDER_FILLING_IOC;
+   else
+      req.type_filling=ORDER_FILLING_RETURN;
    req.comment="TradeVault Gold Pulse";
    if(!OrderSend(req,res)) return false;
    if(res.retcode==TRADE_RETCODE_DONE || res.retcode==TRADE_RETCODE_PLACED)
@@ -161,13 +177,8 @@ void UpdatePanel()
 }
 int OnInit()
 {
-   hFast=iMA(_Symbol,InpSignalTimeframe,InpFastEMA,0,MODE_EMA,PRICE_CLOSE);
-   hTrend=iMA(_Symbol,InpSignalTimeframe,InpTrendEMA,0,MODE_EMA,PRICE_CLOSE);
-   hSlow=iMA(_Symbol,InpSignalTimeframe,InpSlowEMA,0,MODE_EMA,PRICE_CLOSE);
-   hRSI=iRSI(_Symbol,InpSignalTimeframe,InpRSIPeriod,PRICE_CLOSE);
-   hATR=iATR(_Symbol,InpSignalTimeframe,InpATRPeriod);
-   if(hFast==INVALID_HANDLE || hTrend==INVALID_HANDLE || hSlow==INVALID_HANDLE || hRSI==INVALID_HANDLE || hATR==INVALID_HANDLE)
-      return INIT_FAILED;
+   // Indicator series may still be loading when the tester initializes.
+   EnsureIndicators();
    ResetDailyGuard();
    UpdatePanel();
    return INIT_SUCCEEDED;
@@ -184,6 +195,7 @@ void OnDeinit(const int reason)
 void OnTick()
 {
    UpdatePanel();
+   if(!EnsureIndicators()) return;
    if(InpGoldSymbolOnly && !IsGold()) return;
    if(!NewBar() || !DailyGuardOK() || HasOurPosition()) return;
    if(Bars(_Symbol,InpSignalTimeframe)<InpSlowEMA+10) return;
