@@ -4,7 +4,7 @@
 //+------------------------------------------------------------------+
 #property strict
 #property version   "1.00"
-#property description "Automated XAUUSD trend-pullback EA with ATR exits and account risk guards."
+#property description "Gold-focused trend-pullback EA with ATR exits and account risk guards; supports multi-symbol validation."
 
 input ENUM_TIMEFRAMES InpSignalTimeframe = PERIOD_M15;
 input double InpRiskPercent = 0.50;
@@ -24,7 +24,7 @@ input int InpMaxTradesPerDay = 3;
 input double InpMaxDailyLossPercent = 3.0;
 input ulong InpMagic = 29122601;
 input int InpDeviationPoints = 30;
-input bool InpGoldSymbolOnly = true;
+input bool InpGoldSymbolOnly = false;
 
 int hFast=INVALID_HANDLE, hTrend=INVALID_HANDLE, hSlow=INVALID_HANDLE, hRSI=INVALID_HANDLE, hATR=INVALID_HANDLE;
 datetime lastBar=0;
@@ -161,7 +161,6 @@ void UpdatePanel()
 }
 int OnInit()
 {
-   if(InpGoldSymbolOnly && !IsGold()) return INIT_FAILED;
    hFast=iMA(_Symbol,InpSignalTimeframe,InpFastEMA,0,MODE_EMA,PRICE_CLOSE);
    hTrend=iMA(_Symbol,InpSignalTimeframe,InpTrendEMA,0,MODE_EMA,PRICE_CLOSE);
    hSlow=iMA(_Symbol,InpSignalTimeframe,InpSlowEMA,0,MODE_EMA,PRICE_CLOSE);
@@ -185,6 +184,7 @@ void OnDeinit(const int reason)
 void OnTick()
 {
    UpdatePanel();
+   if(InpGoldSymbolOnly && !IsGold()) return;
    if(!NewBar() || !DailyGuardOK() || HasOurPosition()) return;
    if(Bars(_Symbol,InpSignalTimeframe)<InpSlowEMA+10) return;
    double fast1=Buf(hFast,1),fast2=Buf(hFast,2);
