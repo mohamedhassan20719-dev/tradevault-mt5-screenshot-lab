@@ -36,22 +36,21 @@ jobs:
           test -n "$METAEDITOR" && test -n "$TERMINAL"
           MTROOT="$(dirname "$TERMINAL")"
           mkdir -p "$MTROOT/MQL5/Experts/TradeVault"
-          cp experts/TradeVault_Smart_Manager_Pro.mq5 "$MTROOT/MQL5/Experts/TradeVault/"
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("experts/TradeVault_Smart_Manager_Pro.mq5")
+          s=p.read_text()
+          s=s.replace("   UpdatePanel();\n   return(INIT_SUCCEEDED);", "   UpdatePanel();\n   EventSetTimer(12);\n   return(INIT_SUCCEEDED);")
+          s=s.replace("void OnDeinit(const int reason)\n{\n   ObjectDelete(0, PANEL_NAME);", "void OnDeinit(const int reason)\n{\n   EventKillTimer();\n   ObjectDelete(0, PANEL_NAME);")
+          s += '\\nvoid OnTimer()\\n{\\n   ChartRedraw(0);\\n   ChartScreenShot(0, \\"TradeVault_Smart_Manager_Pro.png\\", 1920, 1080, ALIGN_RIGHT);\\n   EventKillTimer();\\n}\\n'
+          Path("/tmp/TradeVault_Smart_Manager_Pro.mq5").write_text(s)
+          PY
+          cp /tmp/TradeVault_Smart_Manager_Pro.mq5 "$MTROOT/MQL5/Experts/TradeVault/"
           xvfb-run -a wine "$METAEDITOR" /compile:"$MTROOT/MQL5/Experts/TradeVault/TradeVault_Smart_Manager_Pro.mq5" /log
           test -f "$MTROOT/MQL5/Experts/TradeVault/TradeVault_Smart_Manager_Pro.ex5"
           echo "MTROOT=$MTROOT" >> "$GITHUB_ENV"
-      - name: Prepare chart and screenshot capture expert
+      - name: Prepare terminal startup
         run: |
-          cat > "$MTROOT/MQL5/Experts/TradeVault/TradeVault_Capture.mq5" <<'EOF'
-          #property strict
-          int OnInit(){ EventSetTimer(12); return INIT_SUCCEEDED; }
-          void OnTimer(){ ChartRedraw(0); ChartScreenShot(0,"TradeVault_Smart_Manager_Pro.png",1920,1080,ALIGN_RIGHT); EventKillTimer(); ExpertRemove(); }
-          void OnDeinit(const int reason){ EventKillTimer(); }
-          void OnTick(){}
-          EOF
-          export WINEPREFIX="$HOME/.wine"
-          METAEDITOR="$(grep -i 'metaeditor64.exe' /tmp/mt5-paths.txt | head -1)"
-          xvfb-run -a wine "$METAEDITOR" /compile:"$MTROOT/MQL5/Experts/TradeVault/TradeVault_Capture.mq5" /log
           mkdir -p "$MTROOT/MQL5/Profiles/Charts"
           cat > /tmp/startup.ini <<EOF
           [StartUp]
