@@ -1,0 +1,52 @@
+name: Compile MQL5 Expert Advisor
+
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - "experts/TradeVault_Gold_Pulse_AutoTrader.mq5"
+      - ".github/workflows/compile-mql5.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install MetaTrader 5
+        shell: pwsh
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP "mt5setup.exe"
+          Invoke-WebRequest "https://download.mql5.com/cdn/web/metaquotes.software.corp/mt5/mt5setup.exe" -OutFile $installer
+          $target = "C:\MT5"
+          $p = Start-Process -FilePath $installer -ArgumentList "/auto", "/path:$target" -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw "MetaTrader installer exited with code $($p.ExitCode)" }
+          $editor = Get-ChildItem -Path $target -Filter "metaeditor64.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $editor) { throw "MetaEditor64.exe was not found after installation." }
+          "METAEDITOR=$($editor.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Compile EA
+        shell: pwsh
+        run: |
+          $source = Join-Path $env:GITHUB_WORKSPACE "experts\TradeVault_Gold_Pulse_AutoTrader.mq5"
+          $output = Join-Path $env:GITHUB_WORKSPACE "TradeVault_Gold_Pulse_AutoTrader.ex5"
+          $log = Join-Path $env:GITHUB_WORKSPACE "compile.log"
+          & $env:METAEDITOR "/compile:$source" "/log:$log"
+          Start-Sleep -Seconds 3
+          if (-not (Test-Path $output)) {
+            Get-Content $log -ErrorAction SilentlyContinue
+            throw "EX5 output was not generated."
+          }
+          Get-Content $log
+          if ((Get-Content $log -Raw) -match "(?i)\b[1-9][0-9]* errors?\b") { throw "MetaEditor reported compiler errors." }
+      - name: Upload compiled EX5
+        uses: actions/upload-artifact@v4
+        with:
+          name: TradeVault-Gold-Pulse-EX5
+          path: |
+            TradeVault_Gold_Pulse_AutoTrader.ex5
+            compile.log
+          if-no-files-found: error
+          retention-days: 7
