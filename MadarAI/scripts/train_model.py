@@ -76,6 +76,15 @@ def export_onnx(model: LogisticRegression, scaler: StandardScaler, path: Path) -
 
 def train(csv_path: Path, output_path: Path) -> dict:
     raw = pd.read_csv(csv_path)
+    # A chronological split is only meaningful when bars are in time order.
+    if "time" in raw.columns:
+        parsed_time = pd.to_datetime(raw["time"], errors="coerce", utc=True)
+        if parsed_time.isna().any():
+            raise ValueError("CSV contains missing or invalid timestamps in the time column.")
+        raw = raw.assign(_parsed_time=parsed_time).sort_values("_parsed_time", kind="stable")
+        if raw["_parsed_time"].duplicated().any():
+            raise ValueError("CSV contains duplicate bar timestamps.")
+        raw = raw.drop(columns=["_parsed_time"]).reset_index(drop=True)
     features = build_features(raw)
     labels = make_labels(features)
     data = features[FEATURES].copy()
