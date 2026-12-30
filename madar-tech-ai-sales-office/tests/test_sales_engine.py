@@ -1,10 +1,27 @@
 import unittest
-from madar_sales.scout import clean_html
+import json
+from unittest.mock import patch, MagicMock
+from madar_sales.scout import clean_html, fetch_hn_search
 from madar_sales.writer import tracked_url, make_content_calendar
 
 class SalesEngineTests(unittest.TestCase):
     def test_html_cleanup_collapses_whitespace(self):
         self.assertEqual(clean_html("<p>Hello</p>   world"), "Hello world")
+
+    def test_hn_public_comment_is_converted_to_source_linked_signal(self):
+        payload = {"hits": [{
+            "comment_text": "I am looking for an AI prompt library for my freelance workflow.",
+            "objectID": "12345", "story_title": "Freelancer tools", "author": "publicuser",
+            "created_at": "2026-12-30T10:00:00Z"
+        }]}
+        response = MagicMock()
+        response.read.return_value = json.dumps(payload).encode("utf-8")
+        response.__enter__.return_value = response
+        with patch("madar_sales.scout.urllib.request.urlopen", return_value=response):
+            items = fetch_hn_search({"name": "HN test", "query": "looking for AI prompts"})
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["url"], "https://news.ycombinator.com/item?id=12345")
+        self.assertIn("looking for", items[0]["title"].lower())
 
     def test_news_articles_are_not_counted_as_buyer_leads(self):
         from madar_sales.scoring import score_item
