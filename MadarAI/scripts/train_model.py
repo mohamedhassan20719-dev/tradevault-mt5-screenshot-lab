@@ -29,7 +29,7 @@ def build_features(frame: pd.DataFrame) -> pd.DataFrame:
     ema_slow = close.ewm(span=50, adjust=False).mean()
     prev_close = close.shift(1)
     tr = pd.concat([(x.high-x.low), (x.high-prev_close).abs(), (x.low-prev_close).abs()], axis=1).max(axis=1)
-    atr = tr.rolling(14, min_periods=14).mean()
+    atr = tr.ewm(alpha=1/14, adjust=False, min_periods=14).mean()
     delta = close.diff()
     gain = delta.clip(lower=0).ewm(alpha=1/14, adjust=False, min_periods=14).mean()
     loss = (-delta.clip(upper=0)).ewm(alpha=1/14, adjust=False, min_periods=14).mean()
