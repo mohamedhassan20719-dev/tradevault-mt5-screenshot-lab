@@ -15,6 +15,9 @@ NEGATIVE_SIGNALS = {
 }
 
 def score_item(item, products):
+    # News articles are market intelligence, never prospect records.
+    if item.get("source_type") == "news":
+        return None
     text = f'{item.get("title","")} {item.get("summary","")}'.lower()
     results = []
     for product in products:
