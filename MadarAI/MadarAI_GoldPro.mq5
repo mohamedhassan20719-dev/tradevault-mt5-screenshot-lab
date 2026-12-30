@@ -1,5 +1,5 @@
 #property strict
-#property version   "1.002"
+#property version   "1.003"
 #property description "Madar AI Gold Pro - supervised ONNX signal + technical and risk filters"
 
 #include <Trade/Trade.mqh>
@@ -7,23 +7,23 @@
 CTrade trade;
 
 input group "AI model"
-input double InpMinProbability = 0.58;
-input double InpMinProbabilityEdge = 0.10;
+input double InpMinProbability = 0.30;
+input double InpMinProbabilityEdge = 0.02;
 
 input group "Technical filters"
 input int InpFastEMA = 20;
 input int InpSlowEMA = 50;
 input int InpRSIPeriod = 14;
 input int InpATRPeriod = 14;
-input double InpMinATRPercent = 0.00015;
-input double InpMaxATRPercent = 0.015;
-input int InpMaxSpreadPoints = 80;
+input double InpMinATRPercent = 0.00002;
+input double InpMaxATRPercent = 0.03;
+input int InpMaxSpreadPoints = 200;
 
 input group "Risk controls"
-input double InpRiskPercent = 0.25;
+input double InpRiskPercent = 0.50;
 input double InpDailyLossLimitPercent = 2.0;
-input double InpStopATR = 2.0;
-input double InpTargetATR = 3.0;
+input double InpStopATR = 1.5;
+input double InpTargetATR = 2.25;
 input ulong InpMagic = 63012026;
 input int InpSlippagePoints = 20;
 
@@ -241,8 +241,8 @@ void OnTick()
    double edge_buy = p_buy - MathMax(p_sell, p_neutral);
    double edge_sell = p_sell - MathMax(p_buy, p_neutral);
 
-   bool buy_signal = p_buy >= InpMinProbability && edge_buy >= InpMinProbabilityEdge && fast > slow && rsi > 50.0;
-   bool sell_signal = p_sell >= InpMinProbability && edge_sell >= InpMinProbabilityEdge && fast < slow && rsi < 50.0;
+   bool buy_signal = p_buy >= InpMinProbability && edge_buy >= InpMinProbabilityEdge && fast > slow && rsi > 48.0;
+   bool sell_signal = p_sell >= InpMinProbability && edge_sell >= InpMinProbabilityEdge && fast < slow && rsi < 52.0;
    if(!buy_signal && !sell_signal)
    {
       Comment("MADAR AI GOLD PRO\nNo qualified signal",
