@@ -1,5 +1,9 @@
 name: Madar Tech AI Sales Office
 on:
+  push:
+    paths:
+      - "madar-tech-ai-sales-office/**"
+      - ".github/workflows/madar-sales-office.yml"
   workflow_dispatch:
   schedule:
     - cron: "15 6 * * *"
