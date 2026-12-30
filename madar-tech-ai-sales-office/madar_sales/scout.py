@@ -9,9 +9,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def load_json(path):
     return json.loads((ROOT / path).read_text(encoding="utf-8"))
-    return re.sub(r"\s+", " ", value).strip()
 def clean_html(value):
     value = re.sub(r"<[^>]+>", " ", value or "")
+    return re.sub(r"\s+", " ", value).strip()
     return re.sub(r"\\s+", " ", value).strip()
 
 def fetch_feed(feed):
