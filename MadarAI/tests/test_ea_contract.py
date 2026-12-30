@@ -3,7 +3,10 @@ from pathlib import Path
 def test_ea_requires_real_onnx_model_and_has_guardrails():
     source_path = Path(__file__).resolve().parents[1] / "MadarAI_GoldPro.mq5"
     source = source_path.read_text(encoding="utf-8")
-    assert 'OnnxCreate(InpModelFile, ONNX_DEFAULT)' in source
+    assert 'OnnxCreateFromBuffer(MadarAIModel, ONNX_DEFAULT)' in source
+    model_header = source_path.parent / "MadarAI_GoldPro_Model.mqh"
+    assert model_header.is_file()
+    assert 'const uchar MadarAIModel[]' in model_header.read_text(encoding="utf-8")
     assert 'OnnxSetInputShape(g_ai, 0, input_shape)' in source
     assert 'OnnxSetOutputShape(g_ai, 0, output_shape)' in source
     assert 'InpDailyLossLimitPercent' in source
