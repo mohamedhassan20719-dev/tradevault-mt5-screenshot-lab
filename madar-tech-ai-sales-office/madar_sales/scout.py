@@ -11,7 +11,7 @@ def load_json(path):
 
 def clean_html(value):
     value = re.sub(r"<[^>]+>", " ", value or "")
-    return re.sub(r"\\s+", " ", value).strip()
+    return re.sub(r"\s+", " ", value).strip()
 
 def fetch_feed(feed):
     request = urllib.request.Request(feed["url"], headers={
