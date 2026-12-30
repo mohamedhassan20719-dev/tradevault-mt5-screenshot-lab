@@ -1,0 +1,32 @@
+# Madar Tech AI Sales Office
+
+A free, GitHub Actions–ready sales intelligence workspace for Madar Tech.
+It discovers public buying-intent signals from RSS feeds, scores them, creates
+reviewable outreach drafts, and produces daily reports. It does **not** send
+messages, scrape private accounts, fabricate buyers, or guarantee sales.
+
+## Products
+Edit `config/products.json` to change product names, URLs, audiences and keywords.
+
+## Run
+```bash
+python -m pip install -r requirements.txt
+python -m madar_sales
+```
+Results are written to `output/`:
+- `opportunities.csv`
+- `drafts.md`
+- `daily_report.md`
+- `run_summary.json`
+
+## GitHub Actions
+The workflow runs daily and can also be started manually from the Actions tab.
+It uploads reports as a workflow artifact. No computer is needed after the
+repository and Actions are enabled.
+
+## Important limits
+- RSS/public posts are signals, not verified purchase intent.
+- Free GitHub Actions is scheduled automation, not a 24/7 server.
+- The project uses no paid AI API and has no unlimited data source.
+- Outreach drafts require human review and must comply with platform rules,
+  consent requirements and applicable law.
