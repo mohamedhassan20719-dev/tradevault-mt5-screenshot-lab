@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Compile Expert Advisor with MetaEditor under Wine
-        uses: psyb0t/docker-mql-compiler@master
+        uses: psyb0t/docker-mql-compiler@v0.5.5
         with:
           paths: MadarAI/MadarAI_GoldPro.mq5
       - name: Verify EX5 was produced
