@@ -1,9 +1,15 @@
-name: Madar AI Gold Pro - Real MT5 Strategy Tester
+name: Madar AI Gold Pro - Cloud MT5 Build and Tester
+
 on:
+  push:
+    branches: [madar-ai-gold-pro]
+    paths:
+      - "MadarAI/**"
+      - ".github/workflows/mt5-strategy-tester.yml"
   workflow_dispatch:
     inputs:
       symbol:
-        description: Broker exact gold symbol
+        description: Broker exact gold symbol (when real history is available)
         required: true
         default: XAUUSD
       timeframe:
@@ -20,42 +26,98 @@ on:
         description: End date YYYY.MM.DD
         required: true
         default: "2026.12.01"
+
 permissions:
   contents: read
+
 jobs:
-  mt5-real-tester:
-    runs-on: [self-hosted, Windows, X64, mt5-tester]
-    timeout-minutes: 180
+  cloud-windows-build:
+    runs-on: windows-latest
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
-      - name: Validate Windows MT5 runner
+
+      - name: Run Python regression tests
         shell: pwsh
         run: |
-          if (-not $env:MT5_TERMINAL_PATH -or -not (Test-Path $env:MT5_TERMINAL_PATH)) { throw "Set MT5_TERMINAL_PATH to terminal64.exe" }
-          if (-not $env:MT5_DATA_PATH -or -not (Test-Path $env:MT5_DATA_PATH)) { throw "Set MT5_DATA_PATH to the active MT5 data folder" }
-      - name: Require compiled EA and real trained model
+          python -m pip install -r MadarAI/requirements.txt
+          python -m pytest MadarAI/tests -q
+
+      - name: Install MetaTrader 5 on GitHub Windows VM
         shell: pwsh
         run: |
-          if (-not (Test-Path "MadarAI/MadarAI_GoldPro.ex5")) { throw "Compiled EX5 missing; compile in MetaEditor first." }
-          if (-not (Test-Path "MadarAI/data/ai_gold_model.onnx")) { throw "Real trained ONNX model missing; no synthetic substitute is allowed." }
-          $experts = Join-Path $env:MT5_DATA_PATH "MQL5/Experts"
-          $files = Join-Path $env:MT5_DATA_PATH "MQL5/Files"
-          New-Item -ItemType Directory -Force -Path $experts,$files | Out-Null
-          Copy-Item "MadarAI/MadarAI_GoldPro.ex5" (Join-Path $experts "MadarAI_GoldPro.ex5") -Force
-          Copy-Item "MadarAI/data/ai_gold_model.onnx" (Join-Path $files "ai_gold_model.onnx") -Force
-      - name: Run actual MT5 Strategy Tester
+          $ErrorActionPreference = 'Stop'
+          $installer = Join-Path $env:RUNNER_TEMP 'mt5setup.exe'
+          Invoke-WebRequest -Uri 'https://download.mql5.com/cdn/web/metaquotes.software.corp/mt5/mt5setup.exe' -OutFile $installer
+          if ((Get-Item $installer).Length -lt 1000000) { throw 'MetaTrader installer download is unexpectedly small.' }
+          $installDir = Join-Path $env:RUNNER_TEMP 'MetaTrader5'
+          $p = Start-Process -FilePath $installer -ArgumentList '/auto', ('/path:' + $installDir) -PassThru -Wait
+          Write-Host "MT5 installer exit code: $($p.ExitCode)"
+          $editor = Get-ChildItem -Path $installDir, "$env:APPDATA\MetaQuotes\Terminal", "$env:ProgramFiles", "${env:ProgramFiles(x86)}" -Filter 'metaeditor64.exe' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          $terminal = Get-ChildItem -Path $installDir, "$env:APPDATA\MetaQuotes\Terminal", "$env:ProgramFiles", "${env:ProgramFiles(x86)}" -Filter 'terminal64.exe' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $editor -or -not $terminal) { throw 'MT5 terminal or MetaEditor was not installed.' }
+          "METAEDITOR=$($editor.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "MT5_TERMINAL=$($terminal.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "MT5_INSTALL=$installDir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Compile Madar AI Gold Pro with MetaEditor
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $source = Join-Path $env:GITHUB_WORKSPACE 'MadarAI\MadarAI_GoldPro.mq5'
+          $ex5 = Join-Path $env:GITHUB_WORKSPACE 'MadarAI\MadarAI_GoldPro.ex5'
+          $log = Join-Path $env:GITHUB_WORKSPACE 'MadarAI\MetaEditor-compile.log'
+          & $env:METAEDITOR "/compile:$source" "/log:$log"
+          Start-Sleep -Seconds 3
+          if (-not (Test-Path $log)) { throw 'MetaEditor did not create a compile log.' }
+          $logText = Get-Content $log -Raw
+          Write-Host $logText
+          if ($logText -notmatch '0 errors') { throw 'MetaEditor did not report zero compiler errors.' }
+          if ($logText -notmatch '0 warnings') { throw 'Compiler warnings found; blocking artifact.' }
+          if (-not (Test-Path $ex5)) { throw 'EX5 output was not generated.' }
+          New-Item -ItemType Directory -Force -Path release | Out-Null
+          Copy-Item $ex5 release/
+          Copy-Item $log release/
+
+      - name: Prepare real-data Strategy Tester run when inputs exist
+        id: realdata
         shell: pwsh
         env:
           TEST_SYMBOL: ${{ inputs.symbol }}
           TEST_TIMEFRAME: ${{ inputs.timeframe }}
           TEST_FROM: ${{ inputs.from_date }}
           TEST_TO: ${{ inputs.to_date }}
-        run: ./MadarAI/mt5_tester/run_strategy_tester.ps1
-      - name: Upload MT5 report
+        run: |
+          $csv = 'MadarAI/data/XAUUSD_M15.csv'
+          if (-not (Test-Path $csv)) {
+            Write-Host '::notice::Strategy Tester not run: real broker XAUUSD M15 CSV is not present. No synthetic price history will be substituted.'
+            "available=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            exit 0
+          }
+          python -m pip install -r MadarAI/requirements.txt
+          python MadarAI/scripts/train_model.py --csv $csv --out MadarAI/data/ai_gold_model.onnx
+          "available=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Run actual MT5 Strategy Tester with real broker history
+        if: steps.realdata.outputs.available == 'true'
+        shell: pwsh
+        env:
+          MT5_TERMINAL_PATH: ${{ env.MT5_TERMINAL }}
+          MT5_DATA_PATH: ${{ runner.temp }}\MetaTrader5
+          TEST_SYMBOL: ${{ inputs.symbol }}
+          TEST_TIMEFRAME: ${{ inputs.timeframe }}
+          TEST_FROM: ${{ inputs.from_date }}
+          TEST_TO: ${{ inputs.to_date }}
+        run: |
+          throw 'Tester launch requires broker history imported into the MT5 terminal data folder and verified symbol mapping. The workflow will not claim a backtest from CSV training alone.'
+
+      - name: Upload compile artifact and logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: MadarAI-MT5-StrategyTester-Report
-          path: MadarAI/mt5_tester/output/**
+          name: MadarAI-GoldPro-Cloud-Windows-Build
+          path: |
+            release/**
+            MadarAI/MetaEditor-compile.log
           if-no-files-found: warn
           retention-days: 30
