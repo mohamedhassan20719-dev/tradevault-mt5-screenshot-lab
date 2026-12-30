@@ -1,0 +1,61 @@
+name: Madar AI Gold Pro - Real MT5 Strategy Tester
+on:
+  workflow_dispatch:
+    inputs:
+      symbol:
+        description: Broker exact gold symbol
+        required: true
+        default: XAUUSD
+      timeframe:
+        description: MT5 timeframe
+        required: true
+        type: choice
+        options: [M15, M30, H1]
+        default: M15
+      from_date:
+        description: Start date YYYY.MM.DD
+        required: true
+        default: "2023.01.01"
+      to_date:
+        description: End date YYYY.MM.DD
+        required: true
+        default: "2026.12.01"
+permissions:
+  contents: read
+jobs:
+  mt5-real-tester:
+    runs-on: [self-hosted, Windows, X64, mt5-tester]
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Windows MT5 runner
+        shell: pwsh
+        run: |
+          if (-not $env:MT5_TERMINAL_PATH -or -not (Test-Path $env:MT5_TERMINAL_PATH)) { throw "Set MT5_TERMINAL_PATH to terminal64.exe" }
+          if (-not $env:MT5_DATA_PATH -or -not (Test-Path $env:MT5_DATA_PATH)) { throw "Set MT5_DATA_PATH to the active MT5 data folder" }
+      - name: Require compiled EA and real trained model
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "MadarAI/MadarAI_GoldPro.ex5")) { throw "Compiled EX5 missing; compile in MetaEditor first." }
+          if (-not (Test-Path "MadarAI/data/ai_gold_model.onnx")) { throw "Real trained ONNX model missing; no synthetic substitute is allowed." }
+          $experts = Join-Path $env:MT5_DATA_PATH "MQL5/Experts"
+          $files = Join-Path $env:MT5_DATA_PATH "MQL5/Files"
+          New-Item -ItemType Directory -Force -Path $experts,$files | Out-Null
+          Copy-Item "MadarAI/MadarAI_GoldPro.ex5" (Join-Path $experts "MadarAI_GoldPro.ex5") -Force
+          Copy-Item "MadarAI/data/ai_gold_model.onnx" (Join-Path $files "ai_gold_model.onnx") -Force
+      - name: Run actual MT5 Strategy Tester
+        shell: pwsh
+        env:
+          TEST_SYMBOL: ${{ inputs.symbol }}
+          TEST_TIMEFRAME: ${{ inputs.timeframe }}
+          TEST_FROM: ${{ inputs.from_date }}
+          TEST_TO: ${{ inputs.to_date }}
+        run: ./MadarAI/mt5_tester/run_strategy_tester.ps1
+      - name: Upload MT5 report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MadarAI-MT5-StrategyTester-Report
+          path: MadarAI/mt5_tester/output/**
+          if-no-files-found: warn
+          retention-days: 30
