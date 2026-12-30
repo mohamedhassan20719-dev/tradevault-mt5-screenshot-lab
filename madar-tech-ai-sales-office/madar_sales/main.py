@@ -54,7 +54,7 @@ def run():
         "# Reviewable public-response drafts\n\n" + ("\n".join(make_draft(x) for x in ranked[:30]) if ranked else "No drafts: no relevant signals found.\n"),
         encoding="utf-8"
     )
-    (OUT / "daily_report.md").write_text(make_report(ranked, errors) + f"\\n\\nMarket-news items kept separate from buyer leads: {len(market_news)}.\\n", encoding="utf-8")
+    (OUT / "daily_report.md").write_text(make_report(ranked, errors) + f"\n\nMarket-news items kept separate from buyer leads: {len(market_news)}.\n", encoding="utf-8")
     with (OUT / "market_trends.csv").open("w", newline="", encoding="utf-8-sig") as f:
         writer = csv.DictWriter(f, fieldnames=["title", "published", "source", "url"])
         writer.writeheader()
