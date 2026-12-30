@@ -1,5 +1,15 @@
 [
   {
+    "name": "Hacker News — AI workflow requests",
+    "type": "community",
+    "url": "https://hnrss.org/newest?q=%22looking+for%22+AI+workflow+OR+prompt"
+  },
+  {
+    "name": "Hacker News — trading automation discussions",
+    "type": "community",
+    "url": "https://hnrss.org/newest?q=MetaTrader+OR+MQL5+OR+Expert+Advisor"
+  },
+  {
     "name": "Reddit — AI prompt buying intent",
     "type": "community",
     "url": "https://www.reddit.com/search.rss?q=%22looking+for%22+%22AI+prompts%22+OR+%22prompt+library%22&sort=new&t=month"
