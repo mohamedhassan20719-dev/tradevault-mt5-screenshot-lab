@@ -52,21 +52,31 @@ jobs:
           $editor = Get-ChildItem -Path $installDir, "$env:APPDATA\MetaQuotes\Terminal", "$env:ProgramFiles", "${env:ProgramFiles(x86)}" -Filter 'metaeditor64.exe' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
           $terminal = Get-ChildItem -Path $installDir, "$env:APPDATA\MetaQuotes\Terminal", "$env:ProgramFiles", "${env:ProgramFiles(x86)}" -Filter 'terminal64.exe' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $editor -or -not $terminal) { throw 'MT5 terminal or MetaEditor was not installed.' }
+          $dataRoot = Join-Path $env:APPDATA 'MetaQuotes\Terminal'
+          $dataDir = Get-ChildItem -Path $dataRoot -Directory -ErrorAction Stop |
+            Where-Object { Test-Path (Join-Path $_.FullName 'MQL5\Include\Trade\Trade.mqh') } |
+            Select-Object -First 1
+          if (-not $dataDir) { throw 'Could not locate the MT5 data folder containing the standard Trade.mqh library.' }
           "METAEDITOR=$($editor.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "MT5_TERMINAL=$($terminal.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "MT5_INSTALL=$installDir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "MT5_DATA_DIR=$($dataDir.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
-      - name: Compile Madar AI Gold Pro with MetaEditor
+      - name: Compile Madar AI Gold Pro from the MT5 data folder
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $source = Join-Path $env:GITHUB_WORKSPACE 'MadarAI\MadarAI_GoldPro.mq5'
-          $ex5 = Join-Path $env:GITHUB_WORKSPACE 'MadarAI\MadarAI_GoldPro.ex5'
+          $experts = Join-Path $env:MT5_DATA_DIR 'MQL5\Experts\MadarAI'
+          $files = Join-Path $env:MT5_DATA_DIR 'MQL5\Files'
+          New-Item -ItemType Directory -Force -Path $experts, $files | Out-Null
+          $source = Join-Path $experts 'MadarAI_GoldPro.mq5'
+          $ex5 = Join-Path $experts 'MadarAI_GoldPro.ex5'
           $log = Join-Path $env:GITHUB_WORKSPACE 'MadarAI\MetaEditor-compile.log'
+          Copy-Item 'MadarAI\MadarAI_GoldPro.mq5' $source -Force
+          Copy-Item 'MadarAI\data\ai_gold_model.onnx' (Join-Path $files 'ai_gold_model.onnx') -Force
           & $env:METAEDITOR "/compile:$source" "/log:$log"
           Start-Sleep -Seconds 3
           if (-not (Test-Path $log)) { throw 'MetaEditor did not create a compile log.' }
-          $logText = Get-Content $log -Raw
+          $logText = [System.IO.File]::ReadAllText($log)
           Write-Host $logText
           if ($logText -notmatch '0 errors') { throw 'MetaEditor did not report zero compiler errors.' }
           if ($logText -notmatch '0 warnings') { throw 'Compiler warnings found; blocking artifact.' }
