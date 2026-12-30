@@ -1,0 +1,18 @@
+[
+  {
+    "name": "Google News - AI prompts and workflow demand",
+    "url": "https://news.google.com/rss/search?q=%22AI+prompts%22+OR+%22AI+workflow%22&hl=en-US&gl=US&ceid=US:en"
+  },
+  {
+    "name": "Google News - freelancer AI tools",
+    "url": "https://news.google.com/rss/search?q=freelancers+AI+tools+automation&hl=en-US&gl=US&ceid=US:en"
+  },
+  {
+    "name": "Google News - MT5 Expert Advisor",
+    "url": "https://news.google.com/rss/search?q=%22MetaTrader+5%22+%22Expert+Advisor%22&hl=en-US&gl=US&ceid=US:en"
+  },
+  {
+    "name": "Google News - trading automation",
+    "url": "https://news.google.com/rss/search?q=forex+trading+automation+software&hl=en-US&gl=US&ceid=US:en"
+  }
+]
