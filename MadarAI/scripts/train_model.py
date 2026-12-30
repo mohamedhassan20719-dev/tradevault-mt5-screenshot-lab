@@ -79,7 +79,7 @@ def train(csv_path: Path, output_path: Path) -> dict:
     features = build_features(raw)
     labels = make_labels(features)
     data = features[FEATURES].copy()
-    valid = data.notna().all(axis=1) & labels.notna()
+    valid = data.notna().all(axis=1) & features["future_return"].notna() & features["future_atr_pct"].notna() & labels.notna()
     data, labels = data.loc[valid], labels.loc[valid]
     if len(data) < 600:
         raise ValueError(f"Need at least 600 usable bars; found {len(data)}.")
