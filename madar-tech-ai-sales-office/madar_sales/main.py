@@ -23,8 +23,12 @@ def run():
     OUT.mkdir(exist_ok=True)
     DATA.mkdir(exist_ok=True)
     raw, errors = discover()
-    ranked = rank(raw)
+    community_items = [x for x in raw if x.get("source_type") != "news"]
+    market_news = [x for x in raw if x.get("source_type") == "news"]
+    ranked = rank(community_items)
     crm = load_crm()
+    # Remove older news-only records: they are not buyer prospects.
+    crm["leads"] = {k: v for k, v in crm["leads"].items() if not str(v.get("source", "")).startswith("Google News")}
     now = datetime.now(timezone.utc).isoformat()
     new_count = 0
     for item in ranked:
@@ -50,7 +54,11 @@ def run():
         "# Reviewable public-response drafts\n\n" + ("\n".join(make_draft(x) for x in ranked[:30]) if ranked else "No drafts: no relevant signals found.\n"),
         encoding="utf-8"
     )
-    (OUT / "daily_report.md").write_text(make_report(ranked, errors), encoding="utf-8")
+    (OUT / "daily_report.md").write_text(make_report(ranked, errors) + f"\\n\\nMarket-news items kept separate from buyer leads: {len(market_news)}.\\n", encoding="utf-8")
+    with (OUT / "market_trends.csv").open("w", newline="", encoding="utf-8-sig") as f:
+        writer = csv.DictWriter(f, fieldnames=["title", "published", "source", "url"])
+        writer.writeheader()
+        writer.writerows({k: x.get(k, "") for k in ["title", "published", "source", "url"]} for x in market_news)
     products = load_json("config/products.json")
     (OUT / "weekly_content_calendar.md").write_text(make_content_calendar(products), encoding="utf-8")
     with (OUT / "tracked_product_links.csv").open("w", newline="", encoding="utf-8-sig") as f:
@@ -59,7 +67,7 @@ def run():
         for p in products:
             writer.writerow({"product_id": p["id"], "product_name": p["name"], "original_url": p["url"], "tracked_url": tracked_url(p["url"], p["id"])})
     summary = {
-        "public_items_collected": len(raw), "qualified_opportunities": len(ranked),
+        "public_items_collected": len(raw), "market_news_items": len(market_news), "community_items": len(community_items), "qualified_opportunities": len(ranked),
         "new_crm_records": new_count, "total_crm_records": len(crm["leads"]),
         "high_intent_requests": sum(1 for x in ranked if x["score"] >= 8 and x.get("intent_matches")),
         "feed_errors": errors, "automated_sending": False,
