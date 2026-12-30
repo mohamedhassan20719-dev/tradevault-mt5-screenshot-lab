@@ -1,18 +1,42 @@
 [
   {
-    "name": "Google News - AI prompts and workflow demand",
+    "name": "Reddit — AI prompt buying intent",
+    "type": "community",
+    "url": "https://www.reddit.com/search.rss?q=%22looking+for%22+%22AI+prompts%22+OR+%22prompt+library%22&sort=new&t=month"
+  },
+  {
+    "name": "Reddit — freelancer AI workflow requests",
+    "type": "community",
+    "url": "https://www.reddit.com/search.rss?q=freelancer+%22AI+workflow%22+OR+%22AI+tools%22&sort=new&t=month"
+  },
+  {
+    "name": "Reddit — MT5 Expert Advisor requests",
+    "type": "community",
+    "url": "https://www.reddit.com/search.rss?q=%22MT5%22+%22Expert+Advisor%22+OR+%22trading+bot%22&sort=new&t=month"
+  },
+  {
+    "name": "Reddit — algorithmic trading software questions",
+    "type": "community",
+    "url": "https://www.reddit.com/search.rss?q=algotrading+%22looking+for%22+software+OR+automation&sort=new&t=month"
+  },
+  {
+    "name": "Google News — AI prompts and workflow demand",
+    "type": "news",
     "url": "https://news.google.com/rss/search?q=%22AI+prompts%22+OR+%22AI+workflow%22&hl=en-US&gl=US&ceid=US:en"
   },
   {
-    "name": "Google News - freelancer AI tools",
+    "name": "Google News — freelancer AI tools",
+    "type": "news",
     "url": "https://news.google.com/rss/search?q=freelancers+AI+tools+automation&hl=en-US&gl=US&ceid=US:en"
   },
   {
-    "name": "Google News - MT5 Expert Advisor",
+    "name": "Google News — MT5 Expert Advisor",
+    "type": "news",
     "url": "https://news.google.com/rss/search?q=%22MetaTrader+5%22+%22Expert+Advisor%22&hl=en-US&gl=US&ceid=US:en"
   },
   {
-    "name": "Google News - trading automation",
+    "name": "Google News — trading automation software",
+    "type": "news",
     "url": "https://news.google.com/rss/search?q=forex+trading+automation+software&hl=en-US&gl=US&ceid=US:en"
   }
 ]
