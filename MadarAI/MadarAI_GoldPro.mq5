@@ -1,13 +1,12 @@
 #property strict
 #property version   "1.001"
-#property tester_file "ai_gold_model.onnx"
 #property description "Madar AI Gold Pro - supervised ONNX signal + technical and risk filters"
 
 #include <Trade/Trade.mqh>
+#include "MadarAI_GoldPro_Model.mqh"
 CTrade trade;
 
 input group "AI model"
-input string InpModelFile = "ai_gold_model.onnx";
 input double InpMinProbability = 0.58;
 input double InpMinProbabilityEdge = 0.10;
 
@@ -150,11 +149,10 @@ int OnInit()
       return INIT_FAILED;
    }
 
-   g_ai = OnnxCreate(InpModelFile, ONNX_DEFAULT);
+   g_ai = OnnxCreateFromBuffer(MadarAIModel, ONNX_DEFAULT);
    if(g_ai == INVALID_HANDLE)
    {
-      Print("AI model not found or could not be loaded: ", InpModelFile,
-            ". Place a trained model in MQL5/Files. Trading is disabled.");
+      Print("Embedded AI model could not be loaded from the compiled EA resource. Error=", GetLastError(), ". Trading is disabled.");
       return INIT_FAILED;
    }
    ulong input_shape[2] = {1, 6};
