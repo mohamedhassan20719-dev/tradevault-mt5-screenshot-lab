@@ -25,8 +25,9 @@ Copy `ai_gold_model.onnx` to MT5's `MQL5/Files` folder. Attach `MadarAI_GoldPro.
 
 ## Build and test
 - Run `python -m pytest -q` for data/feature/training tests.
-- Compile the MQ5 in MetaEditor (not available in this GitHub CI environment).
-- Run MT5 Strategy Tester on real broker data, then demo forward-test. GitHub tests do **not** prove MQL5 compilation or trading performance.
+- The `Madar AI Gold Pro - Build and Train` GitHub Actions workflow attempts an automated MetaEditor/Wine compile and uploads the EX5 as a workflow artifact if compilation succeeds.
+- Add broker-exported XAUUSD M15 CSV data at `MadarAI/data/XAUUSD_M15.csv`, then run the workflow manually to train and export the ONNX model as an artifact. The CSV must contain `open,high,low,close`; `time` and `volume` are recommended.
+- A successful compile is only a syntax/build check. Run MT5 Strategy Tester on real broker data, then demo forward-test. GitHub tests and classifier metrics do **not** prove profitability or safe live execution.
 
 ## Initial default safeguards
 Risk 0.25% per trade, daily loss lockout 2%, max spread 80 points, one position per symbol. Defaults are conservative starting values, not recommendations or guarantees. Validate broker symbol digits, contract size, tick value and stop levels before any live use.
