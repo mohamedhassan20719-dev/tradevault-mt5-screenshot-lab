@@ -1,5 +1,5 @@
 #property strict
-#property version   "0.10"
+#property version   "1.000"
 #property description "Madar AI Gold Pro - supervised ONNX signal + technical and risk filters"
 
 #include <Trade/Trade.mqh>
