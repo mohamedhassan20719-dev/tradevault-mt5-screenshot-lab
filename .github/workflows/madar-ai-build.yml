@@ -1,0 +1,88 @@
+name: Madar AI Gold Pro - Build and Train
+on:
+  push:
+    paths:
+      - "MadarAI/**"
+      - ".github/workflows/madar-ai-build.yml"
+  pull_request:
+    paths:
+      - "MadarAI/**"
+      - ".github/workflows/madar-ai-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compile-mql5:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile Expert Advisor with MetaEditor under Wine
+        uses: psyb0t/docker-mql-compiler@master
+        with:
+          paths: MadarAI/MadarAI_GoldPro.mq5
+      - name: Verify EX5 was produced
+        shell: bash
+        run: |
+          test -s MadarAI/MadarAI_GoldPro.ex5
+          ls -lh MadarAI/MadarAI_GoldPro.ex5
+      - name: Upload compiled EA
+        uses: actions/upload-artifact@v4
+        with:
+          name: MadarAI-GoldPro-EX5
+          path: MadarAI/MadarAI_GoldPro.ex5
+          if-no-files-found: error
+          retention-days: 30
+
+  python-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: MadarAI
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -r requirements.txt
+      - run: python -m pytest -q
+
+  train-real-data:
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: MadarAI
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check for broker historical data
+        id: data
+        shell: bash
+        run: |
+          if [ -s data/XAUUSD_M15.csv ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Training skipped: add broker XAUUSD M15 CSV at MadarAI/data/XAUUSD_M15.csv. No synthetic data will be treated as market data."
+          fi
+      - uses: actions/setup-python@v5
+        if: steps.data.outputs.available == 'true'
+        with:
+          python-version: "3.11"
+      - name: Install training dependencies
+        if: steps.data.outputs.available == 'true'
+        run: python -m pip install -r requirements.txt
+      - name: Train and export ONNX model
+        if: steps.data.outputs.available == 'true'
+        run: python scripts/train_model.py --csv data/XAUUSD_M15.csv --out output/ai_gold_model.onnx
+      - name: Upload model and metrics
+        if: steps.data.outputs.available == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: MadarAI-GoldPro-ONNX
+          path: |
+            MadarAI/output/ai_gold_model.onnx
+            MadarAI/output/ai_gold_model.metrics.json
+          if-no-files-found: error
+          retention-days: 30
