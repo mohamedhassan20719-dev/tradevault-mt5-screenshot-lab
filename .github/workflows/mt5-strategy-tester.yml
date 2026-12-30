@@ -52,14 +52,72 @@ jobs:
           $editor = Get-ChildItem -Path $installDir, "$env:APPDATA\MetaQuotes\Terminal", "$env:ProgramFiles", "${env:ProgramFiles(x86)}" -Filter 'metaeditor64.exe' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
           $terminal = Get-ChildItem -Path $installDir, "$env:APPDATA\MetaQuotes\Terminal", "$env:ProgramFiles", "${env:ProgramFiles(x86)}" -Filter 'terminal64.exe' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $editor -or -not $terminal) { throw 'MT5 terminal or MetaEditor was not installed.' }
-          $dataRoot = Join-Path $env:APPDATA 'MetaQuotes\Terminal'
-          $dataDir = Get-ChildItem -Path $dataRoot -Directory -ErrorAction Stop |
-            Where-Object { Test-Path (Join-Path $_.FullName 'MQL5\Include\Trade\Trade.mqh') } |
+          $searchRoots = @($installDir, (Join-Path $env:APPDATA 'MetaQuotes\Terminal')) | Where-Object { Test-Path $_ }
+          $tradeInclude = Get-ChildItem -Path $searchRoots -Filter 'Trade.mqh' -File -Recurse -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match '\\MQL5\\Include\\Trade\\Trade\.mqh
+
+      - name: Compile Madar AI Gold Pro from the MT5 data folder
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $experts = Join-Path $env:MT5_DATA_DIR 'MQL5\Experts\MadarAI'
+          $files = Join-Path $env:MT5_DATA_DIR 'MQL5\Files'
+          New-Item -ItemType Directory -Force -Path $experts, $files | Out-Null
+          $source = Join-Path $experts 'MadarAI_GoldPro.mq5'
+          $ex5 = Join-Path $experts 'MadarAI_GoldPro.ex5'
+          $log = Join-Path $env:GITHUB_WORKSPACE 'MadarAI\MetaEditor-compile.log'
+          Copy-Item 'MadarAI\MadarAI_GoldPro.mq5' $source -Force
+          Copy-Item 'MadarAI\data\ai_gold_model.onnx' (Join-Path $files 'ai_gold_model.onnx') -Force
+          & $env:METAEDITOR "/compile:$source" "/log:$log"
+          Start-Sleep -Seconds 3
+          if (-not (Test-Path $log)) { throw 'MetaEditor did not create a compile log.' }
+          $logText = [System.IO.File]::ReadAllText($log)
+          Write-Host $logText
+          if ($logText -notmatch '0 errors') { throw 'MetaEditor did not report zero compiler errors.' }
+          if ($logText -notmatch '0 warnings') { throw 'Compiler warnings found; blocking artifact.' }
+          if (-not (Test-Path $ex5)) { throw 'EX5 output was not generated.' }
+          New-Item -ItemType Directory -Force -Path release | Out-Null
+          Copy-Item $ex5 release/
+          Copy-Item $log release/
+
+      - name: Record Strategy Tester data limitation
+        shell: pwsh
+        run: |
+          @'
+          MT5 Strategy Tester was not executed in this workflow.
+          The public XAUUSD M15 OHLC history was downloaded and used for model training,
+          but it is not automatically the same as the target broker's MT5 tick history.
+          A broker-specific custom-symbol/tick import and tester configuration are still required.
+          No backtest result or profitability claim is produced.
+          '@ | Set-Content release/STRATEGY-TESTER-STATUS.txt -Encoding utf8
+
+      - name: Upload build, model, metrics, history and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MadarAI-GoldPro-Cloud-Windows-Build
+          path: |
+            release/**
+            MadarAI/data/XAUUSD_M15.csv
+            MadarAI/data/ai_gold_model.onnx
+            MadarAI/data/ai_gold_model.metrics.json
+            MadarAI/MetaEditor-compile.log
+          if-no-files-found: warn
+          retention-days: 30
+ } |
             Select-Object -First 1
-          if (-not $dataDir) { throw 'Could not locate the MT5 data folder containing the standard Trade.mqh library.' }
+          if (-not $tradeInclude) {
+            throw "Could not locate Trade.mqh under MT5 install or data folders. Installer exit code: $($p.ExitCode)"
+          }
+          $dataPath = $tradeInclude.FullName
+          1..4 | ForEach-Object { $dataPath = Split-Path -Parent $dataPath }
+          if (-not (Test-Path (Join-Path $dataPath 'MQL5\Include\Trade\Trade.mqh'))) {
+            throw "Resolved MT5 data directory is invalid: $dataPath"
+          }
+          Write-Host "MT5 data directory: $dataPath"
           "METAEDITOR=$($editor.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "MT5_TERMINAL=$($terminal.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "MT5_DATA_DIR=$($dataDir.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "MT5_DATA_DIR=$dataPath" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Compile Madar AI Gold Pro from the MT5 data folder
         shell: pwsh
