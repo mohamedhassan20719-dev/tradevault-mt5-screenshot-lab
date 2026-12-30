@@ -1,0 +1,44 @@
+name: Madar Open Browser
+on:
+  workflow_dispatch:
+    inputs:
+      target_url:
+        description: "Website URL to open"
+        required: true
+        default: "https://www.mql5.com/en/market"
+permissions:
+  contents: read
+  actions: read
+jobs:
+  open-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: open-browser/package-lock.json
+      - name: Install dependencies
+        working-directory: open-browser
+        run: |
+          npm install --package-lock-only
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Open website and capture state
+        working-directory: open-browser
+        env:
+          TARGET_URL: ${{ inputs.target_url }}
+          STORAGE_STATE_BASE64: ${{ secrets.MADAR_STORAGE_STATE_BASE64 }}
+        run: node browser.mjs
+      - name: Upload browser report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: madar-browser-result
+          path: open-browser/output/
+          if-no-files-found: warn
+          retention-days: 3
