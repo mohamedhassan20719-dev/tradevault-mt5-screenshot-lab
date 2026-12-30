@@ -11,6 +11,11 @@ class SalesEngineTests(unittest.TestCase):
         product = {"id":"p","name":"Madar","url":"https://example.com","keywords":["automation"]}
         self.assertIsNone(score_item({"title":"Looking for automation","summary":"need a tool","source_type":"news"}, [product]))
 
+    def test_generic_automation_article_is_not_a_buyer_lead(self):
+        from madar_sales.scoring import score_item
+        product = {"id":"p","name":"Madar","url":"https://example.com","keywords":["automation"]}
+        self.assertIsNone(score_item({"title":"Anthropic expands automation tools","summary":"A report about automation","source_type":"community"}, [product]))
+
     def test_tracking_url_preserves_existing_query(self):
         result = tracked_url("https://example.com/item?coupon=SAVE", "p1")
         self.assertIn("coupon=SAVE", result)
