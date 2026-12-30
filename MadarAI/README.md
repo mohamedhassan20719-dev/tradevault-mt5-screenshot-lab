@@ -1,36 +1,42 @@
 # Madar AI Gold Pro (MT5)
 
-A research-first XAUUSD Expert Advisor combining a supervised ML classifier, technical filters, and strict risk controls.
+A research-first XAUUSD Expert Advisor combining a supervised ONNX classifier, technical filters, and risk controls.
 
-## Important status
-This is an initial engineering baseline, **not a finished or profitability-validated trading product**. The EA refuses to trade unless a trained ONNX model is present. No model is bundled because a real model must be trained on broker-relevant historical XAUUSD data and validated out of sample.
+## Engineering status
+This repository contains an engineering baseline, **not a profitability-validated or release-ready trading product**. A successful EX5 compile proves only that MetaEditor accepted the source. It does not prove that the ONNX model loads, that orders execute correctly at a broker, or that the strategy is profitable.
 
 ## Architecture
-- **ML inference:** 3-class logistic-regression model (sell / neutral / buy), exported to ONNX.
-- **Technical filter:** EMA trend, RSI, ATR volatility and spread constraints.
-- **Risk:** fixed fractional risk sizing, ATR stop/target, one position per symbol, daily equity-loss lockout.
+- **ML inference:** 3-class logistic-regression classifier (SELL / NEUTRAL / BUY), exported to ONNX.
+- **Technical filters:** EMA 20/50, RSI 14, ATR 14, volatility and spread constraints.
+- **Risk:** 0.25% default risk per trade, ATR stop/target, one open position per symbol, daily equity-loss lockout.
+- **Execution checks:** free-margin precheck and explicit trade-server retcode validation.
 - **No martingale, grid, or loss-recovery sizing.**
 
+## Model feature contract
+The EA intentionally enforces EMA 20/50 and RSI/ATR 14 because the training pipeline currently uses those exact periods. Do not change these inputs without changing and revalidating the training pipeline. The ONNX model expects one float tensor [1,6] and returns [1,3] probabilities ordered SELL, NEUTRAL, BUY.
+
 ## Train the model
-Use Python 3.11+ and a CSV with columns: `time,open,high,low,close,volume` (time is optional). Use real XAUUSD bars from the intended broker and timeframe.
+Use Python 3.11+ and real broker-exported XAUUSD bars with columns `open,high,low,close`. A `time` column is recommended and must represent the bar timestamp. The trainer uses chronological train/test separation and reports accuracy, balanced accuracy and a confusion matrix. It refuses small or invalid datasets.
 
 ```bash
 python -m pip install -r requirements.txt
-python scripts/train_model.py --csv data/XAUUSD_M15.csv --out ai_gold_model.onnx
+python scripts/train_model.py --csv data/XAUUSD_M15.csv --out output/ai_gold_model.onnx
 ```
 
-The trainer uses chronological train/test separation and reports held-out accuracy, balanced accuracy and a confusion matrix. It refuses small or invalid datasets. Inspect the report; do not deploy based on accuracy alone. Check class balance, transaction costs, drawdown and walk-forward performance.
-
-Copy `ai_gold_model.onnx` to MT5's `MQL5/Files` folder. Attach `MadarAI_GoldPro.mq5` to an XAUUSD chart. The model expects one float tensor of shape [1,6] and returns probabilities [1,3] ordered SELL, NEUTRAL, BUY.
+Copy the trained `ai_gold_model.onnx` to MT5's `MQL5/Files` folder. The model must be trained on broker-relevant data for the symbol and timeframe used. Synthetic test fixtures are used only for automated unit tests and are never treated as market training data.
 
 ## Build and test
-- Run `python -m pytest -q` for data/feature/training tests.
-- The `Madar AI Gold Pro - Build and Train` GitHub Actions workflow attempts an automated MetaEditor/Wine compile and uploads the EX5 as a workflow artifact if compilation succeeds.
-- Add broker-exported XAUUSD M15 CSV data at `MadarAI/data/XAUUSD_M15.csv`, then run the workflow manually to train and export the ONNX model as an artifact. The CSV must contain `open,high,low,close`; `time` and `volume` are recommended.
-- A successful compile is only a syntax/build check. Run MT5 Strategy Tester on real broker data, then demo forward-test. GitHub tests and classifier metrics do **not** prove profitability or safe live execution.
+- Run `python -m pytest -q` for Python training and EA source-contract tests.
+- The GitHub Actions workflow attempts a MetaEditor/Wine compile and uploads the EX5 only if the compiler step succeeds.
+- Add real data at `MadarAI/data/XAUUSD_M15.csv` to enable model training in the workflow.
+- Run MT5 Strategy Tester on the target broker's historical data, then perform a demo forward test.
 
-## Initial default safeguards
-Risk 0.25% per trade, daily loss lockout 2%, max spread 80 points, one position per symbol. Defaults are conservative starting values, not recommendations or guarantees. Validate broker symbol digits, contract size, tick value and stop levels before any live use.
+## Remaining release gates
+1. Train and validate ONNX using real XAUUSD data; inspect class balance and out-of-sample metrics.
+2. Verify ONNX inference inside the target MT5 terminal.
+3. Run reproducible Strategy Tester passes including spread, commission, swap and slippage assumptions.
+4. Review profit factor, maximum drawdown, trade count, expectancy and stability across multiple periods.
+5. Forward-test on a demo account and inspect actual fills, rejected orders and daily-loss lock behavior.
+6. Prepare final EX5, installation instructions, input documentation and marketplace screenshots.
 
-## Release gate
-Do not upload to the MQL5 Market until MetaEditor compilation is clean, ONNX inference is verified in MT5, Strategy Tester runs are reproducible, and forward testing plus documentation are complete.
+Do not publish or run on a live account until these gates are completed. No performance or profit guarantee is made.
