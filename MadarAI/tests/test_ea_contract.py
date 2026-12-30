@@ -23,3 +23,12 @@ def test_ea_persists_daily_loss_lock_and_checks_execution():
     assert 'OrderCalcMargin' in source
     assert 'InpFastEMA != 20' in source
     assert 'InpRSIPeriod != 14' in source
+
+
+def test_directional_signal_is_not_suppressed_by_neutral_class():
+    source_path = Path(__file__).resolve().parents[1] / "MadarAI_GoldPro.mq5"
+    source = source_path.read_text(encoding="utf-8")
+    assert "double edge_buy = p_buy - p_sell;" in source
+    assert "double edge_sell = p_sell - p_buy;" in source
+    assert "InpMinProbability = 0.30" in source
+    assert "InpMinProbabilityEdge = 0.02" in source
