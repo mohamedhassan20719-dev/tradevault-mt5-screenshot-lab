@@ -14,7 +14,7 @@ python -m pip install -r requirements.txt
 python -m madar_sales
 ```
 Results are written to `output/`:
-- `opportunities.csv`
+- `index.html` — mobile-friendly dashboard with direct source and product links.\n- `action_queue.csv` — prioritized next actions with approval required.\n- `opportunities.csv`
 - `drafts.md`
 - `daily_report.md`
 - `run_summary.json`
