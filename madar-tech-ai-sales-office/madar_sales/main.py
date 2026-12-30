@@ -4,6 +4,7 @@ from pathlib import Path
 from .scout import discover, load_json
 from .scoring import rank
 from .writer import make_draft, make_report, make_content_calendar, tracked_url
+from .dashboard import build_dashboard
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "output"
@@ -47,6 +48,20 @@ def run():
             "next_action": existing.get("next_action", "Review source and decide whether a relevant reply is appropriate.")
         }
     (DATA / "lead_crm.json").write_text(json.dumps(crm, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    with (OUT / "action_queue.csv").open("w", newline="", encoding="utf-8-sig") as f:
+        action_fields = ["priority", "lead_id", "title", "source_url", "product_name", "product_url", "evidence", "recommended_action", "approval_required"]
+        writer = csv.DictWriter(f, fieldnames=action_fields)
+        writer.writeheader()
+        for item in ranked:
+            lead_id = hashlib.sha256(item["url"].encode("utf-8")).hexdigest()[:20]
+            writer.writerow({
+                "priority": "high" if item["score"] >= 8 else "review",
+                "lead_id": lead_id, "title": item["title"], "source_url": item["url"],
+                "product_name": item["product_name"], "product_url": item["product_url"],
+                "evidence": item.get("intent_matches", ""),
+                "recommended_action": "Read the full public thread; reply only if directly relevant and allowed.",
+                "approval_required": "YES"
+            })
     with (OUT / "opportunities.csv").open("w", newline="", encoding="utf-8-sig") as f:
         writer = csv.DictWriter(f, fieldnames=FIELDS)
         writer.writeheader()
@@ -71,7 +86,7 @@ def run():
         "public_items_collected": len(raw), "market_news_items": len(market_news), "community_items": len(community_items), "qualified_opportunities": len(ranked),
         "new_crm_records": new_count, "total_crm_records": len(crm["leads"]),
         "high_intent_requests": sum(1 for x in ranked if x["score"] >= 8 and x.get("intent_matches")),
-        "feed_errors": errors, "automated_sending": False,
+        "feed_errors": errors, "feed_error_count": len(errors), "automated_sending": False,
         "generated_at": now
     }
     (OUT / "run_summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
