@@ -238,8 +238,8 @@ void OnTick()
    double p_sell = probabilities[0][0];
    double p_neutral = probabilities[0][1];
    double p_buy = probabilities[0][2];
-   double edge_buy = p_buy - MathMax(p_sell, p_neutral);
-   double edge_sell = p_sell - MathMax(p_buy, p_neutral);
+   double edge_buy = p_buy - p_sell;
+   double edge_sell = p_sell - p_buy;
 
    bool buy_signal = p_buy >= InpMinProbability && edge_buy >= InpMinProbabilityEdge && fast > slow && rsi > 48.0;
    bool sell_signal = p_sell >= InpMinProbability && edge_sell >= InpMinProbabilityEdge && fast < slow && rsi < 52.0;
