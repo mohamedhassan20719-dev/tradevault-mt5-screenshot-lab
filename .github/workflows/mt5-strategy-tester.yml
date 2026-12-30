@@ -7,25 +7,6 @@ on:
       - "MadarAI/**"
       - ".github/workflows/mt5-strategy-tester.yml"
   workflow_dispatch:
-    inputs:
-      symbol:
-        description: Broker exact gold symbol (when real history is available)
-        required: true
-        default: XAUUSD
-      timeframe:
-        description: MT5 timeframe
-        required: true
-        type: choice
-        options: [M15, M30, H1]
-        default: M15
-      from_date:
-        description: Start date YYYY.MM.DD
-        required: true
-        default: "2023.01.01"
-      to_date:
-        description: End date YYYY.MM.DD
-        required: true
-        default: "2026.12.01"
 
 permissions:
   contents: read
@@ -33,15 +14,30 @@ permissions:
 jobs:
   cloud-windows-build:
     runs-on: windows-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
-      - name: Run Python regression tests
+      - name: Install Python dependencies
         shell: pwsh
         run: |
           python -m pip install -r MadarAI/requirements.txt
-          python -m pytest MadarAI/tests -q
+
+      - name: Download and validate public XAUUSD M15 history
+        shell: pwsh
+        run: |
+          python MadarAI/scripts/prepare_gold_history.py
+
+      - name: Run Python regression tests
+        shell: pwsh
+        working-directory: MadarAI
+        run: |
+          python -m pytest tests -q
+
+      - name: Train ONNX model on historical XAUUSD M15 data
+        shell: pwsh
+        run: |
+          python MadarAI/scripts/train_model.py --csv MadarAI/data/XAUUSD_M15.csv --out MadarAI/data/ai_gold_model.onnx
 
       - name: Install MetaTrader 5 on GitHub Windows VM
         shell: pwsh
@@ -79,45 +75,27 @@ jobs:
           Copy-Item $ex5 release/
           Copy-Item $log release/
 
-      - name: Prepare real-data Strategy Tester run when inputs exist
-        id: realdata
+      - name: Record Strategy Tester data limitation
         shell: pwsh
-        env:
-          TEST_SYMBOL: ${{ inputs.symbol }}
-          TEST_TIMEFRAME: ${{ inputs.timeframe }}
-          TEST_FROM: ${{ inputs.from_date }}
-          TEST_TO: ${{ inputs.to_date }}
         run: |
-          $csv = 'MadarAI/data/XAUUSD_M15.csv'
-          if (-not (Test-Path $csv)) {
-            Write-Host '::notice::Strategy Tester not run: real broker XAUUSD M15 CSV is not present. No synthetic price history will be substituted.'
-            "available=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-            exit 0
-          }
-          python -m pip install -r MadarAI/requirements.txt
-          python MadarAI/scripts/train_model.py --csv $csv --out MadarAI/data/ai_gold_model.onnx
-          "available=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          @'
+          MT5 Strategy Tester was not executed in this workflow.
+          The public XAUUSD M15 OHLC history was downloaded and used for model training,
+          but it is not automatically the same as the target broker's MT5 tick history.
+          A broker-specific custom-symbol/tick import and tester configuration are still required.
+          No backtest result or profitability claim is produced.
+          '@ | Set-Content release/STRATEGY-TESTER-STATUS.txt -Encoding utf8
 
-      - name: Run actual MT5 Strategy Tester with real broker history
-        if: steps.realdata.outputs.available == 'true'
-        shell: pwsh
-        env:
-          MT5_TERMINAL_PATH: ${{ env.MT5_TERMINAL }}
-          MT5_DATA_PATH: ${{ runner.temp }}\MetaTrader5
-          TEST_SYMBOL: ${{ inputs.symbol }}
-          TEST_TIMEFRAME: ${{ inputs.timeframe }}
-          TEST_FROM: ${{ inputs.from_date }}
-          TEST_TO: ${{ inputs.to_date }}
-        run: |
-          throw 'Tester launch requires broker history imported into the MT5 terminal data folder and verified symbol mapping. The workflow will not claim a backtest from CSV training alone.'
-
-      - name: Upload compile artifact and logs
+      - name: Upload build, model, metrics, history and logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: MadarAI-GoldPro-Cloud-Windows-Build
           path: |
             release/**
+            MadarAI/data/XAUUSD_M15.csv
+            MadarAI/data/ai_gold_model.onnx
+            MadarAI/data/ai_gold_model.metrics.json
             MadarAI/MetaEditor-compile.log
           if-no-files-found: warn
           retention-days: 30
