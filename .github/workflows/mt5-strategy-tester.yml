@@ -74,6 +74,7 @@ jobs:
           $ex5 = Join-Path $experts 'MadarAI_GoldPro.ex5'
           $log = Join-Path $env:GITHUB_WORKSPACE 'MadarAI\MetaEditor-compile.log'
           Copy-Item 'MadarAI\MadarAI_GoldPro.mq5' $source -Force
+          Copy-Item 'MadarAI\MadarAI_GoldPro_Model.mqh' (Join-Path $experts 'MadarAI_GoldPro_Model.mqh') -Force
           Copy-Item 'MadarAI\data\ai_gold_model.onnx' (Join-Path $files 'ai_gold_model.onnx') -Force
           & $env:METAEDITOR "/compile:$source" "/log:$log"
           Start-Sleep -Seconds 3
