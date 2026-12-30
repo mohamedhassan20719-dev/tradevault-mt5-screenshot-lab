@@ -1,0 +1,171 @@
+name: Madar AI Gold Pro - MT5 Strategy Tester
+
+on:
+  workflow_dispatch:
+    inputs:
+      symbol:
+        description: "Broker symbol to test"
+        required: true
+        default: "XAUUSD"
+      period:
+        description: "MT5 timeframe"
+        required: true
+        default: "M15"
+      from_date:
+        description: "Start date (YYYY.MM.DD)"
+        required: true
+        default: "2024.01.01"
+      to_date:
+        description: "End date (YYYY.MM.DD)"
+        required: true
+        default: "2026.12.01"
+  push:
+    branches: [madar-ai-gold-pro]
+    paths:
+      - "MadarAI/**"
+      - ".github/workflows/madar-mt5-strategy-test.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  mt5-strategy-test:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout exact Madar AI Gold Pro branch
+        uses: actions/checkout@v4
+        with:
+          ref: madar-ai-gold-pro
+
+      - name: Validate EA source files
+        shell: pwsh
+        run: |
+          $ea = "MadarAI/MadarAI_GoldPro.mq5"
+          $model = "MadarAI/MadarAI_GoldPro_Model.mqh"
+          if (!(Test-Path $ea)) { throw "Missing EA source: $ea" }
+          if (!(Test-Path $model)) { throw "Missing embedded model header: $model" }
+          New-Item -ItemType Directory -Force -Path "$env:GITHUB_WORKSPACE\tester-output" | Out-Null
+
+      - name: Download and install MetaTrader 5 terminal
+        shell: pwsh
+        run: |
+          $installer = "$env:RUNNER_TEMP\mt5setup.exe"
+          Invoke-WebRequest "https://download.mql5.com/cdn/web/metaquotes.software.corp/mt5/mt5setup.exe" -OutFile $installer
+          $installDir = "$env:RUNNER_TEMP\MetaTrader5"
+          $p = Start-Process -FilePath $installer -ArgumentList "/auto", "/path:$installDir" -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw "MetaTrader 5 installer failed with exit code $($p.ExitCode)" }
+          $terminal = Join-Path $installDir "terminal64.exe"
+          $editor = Join-Path $installDir "metaeditor64.exe"
+          if (!(Test-Path $terminal)) {
+            $terminal = Get-ChildItem "$env:APPDATA\MetaQuotes\Terminal" -Filter terminal64.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+          }
+          if (!(Test-Path $editor)) {
+            $editor = Get-ChildItem "$env:APPDATA\MetaQuotes\Terminal" -Filter metaeditor64.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+          }
+          if (!$terminal -or !(Test-Path $terminal)) { throw "terminal64.exe was not installed" }
+          if (!$editor -or !(Test-Path $editor)) { throw "metaeditor64.exe was not installed" }
+          "MT5_TERMINAL=$terminal" | Out-File $env:GITHUB_ENV -Append
+          "MT5_EDITOR=$editor" | Out-File $env:GITHUB_ENV -Append
+
+      - name: Install EA into terminal data directory
+        shell: pwsh
+        run: |
+          $dataRoot = "$env:RUNNER_TEMP\MT5Data"
+          $experts = Join-Path $dataRoot "MQL5\Experts\MadarAI"
+          New-Item -ItemType Directory -Force -Path $experts | Out-Null
+          Copy-Item "MadarAI\MadarAI_GoldPro.mq5" $experts
+          Copy-Item "MadarAI\MadarAI_GoldPro_Model.mqh" $experts
+          "MT5_DATA=$dataRoot" | Out-File $env:GITHUB_ENV -Append
+          "MT5_EA=$experts\MadarAI_GoldPro.mq5" | Out-File $env:GITHUB_ENV -Append
+          "MT5_EX5=$experts\MadarAI_GoldPro.ex5" | Out-File $env:GITHUB_ENV -Append
+
+      - name: Compile with MetaEditor
+        shell: pwsh
+        run: |
+          $log = "$env:GITHUB_WORKSPACE\tester-output\compile.log"
+          $p = Start-Process -FilePath $env:MT5_EDITOR -ArgumentList "/portable", "/compile:$env:MT5_EA", "/log:$log" -PassThru -Wait
+          Start-Sleep -Seconds 2
+          if (!(Test-Path $env:MT5_EX5)) { if (Test-Path $log) { Get-Content $log }; throw "MetaEditor did not produce EX5" }
+          if (Test-Path $log) {
+            Get-Content $log | Tee-Object -FilePath "$env:GITHUB_WORKSPACE\tester-output\compile-console.txt"
+            if (Select-String -Path $log -Pattern ": error " -Quiet) { throw "MetaEditor reported compile errors" }
+          }
+          Get-Item $env:MT5_EX5 | Format-List FullName,Length
+
+      - name: Prepare native MT5 Strategy Tester configuration
+        shell: pwsh
+        run: |
+          $symbol = "\${{ inputs.symbol }}"
+          if (!$symbol) { $symbol = "XAUUSD" }
+          $period = "\${{ inputs.period }}"
+          if (!$period) { $period = "M15" }
+          $from = "\${{ inputs.from_date }}"
+          if (!$from) { $from = "2024.01.01" }
+          $to = "\${{ inputs.to_date }}"
+          if (!$to) { $to = "2026.12.01" }
+          $tester = @"
+          [Tester]
+          Expert=MadarAI\MadarAI_GoldPro.ex5
+          Symbol=$symbol
+          Period=$period
+          Model=0
+          ExecutionMode=0
+          Optimization=0
+          FromDate=$from
+          ToDate=$to
+          ForwardMode=0
+          Deposit=10000
+          Currency=USD
+          Leverage=100
+          Report=$env:GITHUB_WORKSPACE\tester-output\MadarAI_GoldPro_Report
+          ReplaceReport=1
+          ShutdownTerminal=1
+          "@
+          $tester | Set-Content "$env:GITHUB_WORKSPACE\tester-output\tester.ini" -Encoding ASCII
+
+      - name: Run native MT5 Strategy Tester
+        shell: pwsh
+        timeout-minutes: 60
+        run: |
+          $args = @("/portable", "/config:$env:GITHUB_WORKSPACE\tester-output\tester.ini")
+          $p = Start-Process -FilePath $env:MT5_TERMINAL -ArgumentList $args -PassThru
+          $finished = $p.WaitForExit(3300000)
+          if (!$finished) {
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+            throw "MT5 Strategy Tester timed out after 55 minutes"
+          }
+          Start-Sleep -Seconds 5
+          if (!(Test-Path "$env:GITHUB_WORKSPACE\tester-output\MadarAI_GoldPro_Report.htm")) {
+            throw "MT5 did not produce a Strategy Tester report. Check logs for missing broker history, symbol, or tester initialization."
+          }
+
+      - name: Extract tester trade statistics
+        if: always()
+        shell: pwsh
+        run: |
+          $report = "$env:GITHUB_WORKSPACE\tester-output\MadarAI_GoldPro_Report.htm"
+          $out = "$env:GITHUB_WORKSPACE\tester-output\tester-summary.txt"
+          if (!(Test-Path $report)) {
+            "Tester result: INCONCLUSIVE - native MT5 report was not generated." | Set-Content $out
+          } else {
+            $html = Get-Content $report -Raw
+            $trades = [regex]::Match($html, '(?is)(Total trades|Total Deals).*?<td[^>]*>\s*([0-9,]+)')
+            $profit = [regex]::Match($html, '(?is)(Total Net Profit|Total net profit).*?<td[^>]*>\s*([-0-9.,]+)')
+            @(
+              "Tester report generated: YES"
+              "Total trades field: $($trades.Groups[2].Value)"
+              "Net profit field: $($profit.Groups[2].Value)"
+              "Full HTML report is included in this workflow artifact."
+            ) | Set-Content $out
+          }
+          Get-Content $out
+
+      - name: Upload compile logs, MT5 logs and Strategy Tester report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MadarAI-GoldPro-MT5-Strategy-Test
+          path: tester-output/
+          if-no-files-found: warn
+          retention-days: 30
