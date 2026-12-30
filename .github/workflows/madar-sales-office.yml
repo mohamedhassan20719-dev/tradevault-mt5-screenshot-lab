@@ -2,17 +2,20 @@ name: Madar Tech AI Sales Office
 on:
   push:
     paths:
-      - "madar-tech-ai-sales-office/**"
+      - "madar-tech-ai-sales-office/madar_sales/**"
+      - "madar-tech-ai-sales-office/config/**"
+      - "madar-tech-ai-sales-office/tests/**"
+      - "madar-tech-ai-sales-office/requirements.txt"
       - ".github/workflows/madar-sales-office.yml"
   workflow_dispatch:
   schedule:
     - cron: "15 6 * * *"
 permissions:
-  contents: read
+  contents: write
 jobs:
   sales-intelligence:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: madar-tech-ai-sales-office
@@ -27,6 +30,16 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Run sales intelligence
         run: python -m madar_sales
+      - name: Persist CRM state
+        working-directory: .
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add madar-tech-ai-sales-office/data/lead_crm.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Update Madar Tech lead CRM"
+            git push
+          fi
       - name: Upload daily reports
         uses: actions/upload-artifact@v4
         with:
