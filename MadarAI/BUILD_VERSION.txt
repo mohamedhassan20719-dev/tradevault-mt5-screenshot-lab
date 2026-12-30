@@ -1,0 +1,2 @@
+Madar AI Gold Pro 1.002
+The ONNX model is embedded in MadarAI_GoldPro_Model.mqh and loaded with OnnxCreateFromBuffer. No external ai_gold_model.onnx file is required by Market validation or Strategy Tester.
