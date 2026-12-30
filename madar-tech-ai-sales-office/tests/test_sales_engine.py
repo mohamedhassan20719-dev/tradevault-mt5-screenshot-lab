@@ -6,6 +6,11 @@ class SalesEngineTests(unittest.TestCase):
     def test_html_cleanup_collapses_whitespace(self):
         self.assertEqual(clean_html("<p>Hello</p>   world"), "Hello world")
 
+    def test_news_articles_are_not_counted_as_buyer_leads(self):
+        from madar_sales.scoring import score_item
+        product = {"id":"p","name":"Madar","url":"https://example.com","keywords":["automation"]}
+        self.assertIsNone(score_item({"title":"Looking for automation","summary":"need a tool","source_type":"news"}, [product]))
+
     def test_tracking_url_preserves_existing_query(self):
         result = tracked_url("https://example.com/item?coupon=SAVE", "p1")
         self.assertIn("coupon=SAVE", result)
