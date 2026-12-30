@@ -1,0 +1,1 @@
+# Python standard library only; no paid APIs or third-party runtime dependencies.
