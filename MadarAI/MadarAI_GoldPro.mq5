@@ -50,19 +50,39 @@ int DateKey(datetime when)
    return dt.year * 1000 + dt.day_of_year;
 }
 
+string DailyStateKey(const int day_key)
+{
+   return StringFormat("MADAR_%I64d_%I64u_%s_%d",
+                       AccountInfoInteger(ACCOUNT_LOGIN), InpMagic, _Symbol, day_key);
+}
+
 void RefreshDailyGuard()
 {
    int key = DateKey(TimeCurrent());
    if(key != g_day_key)
    {
       g_day_key = key;
-      g_day_start_equity = AccountInfoDouble(ACCOUNT_EQUITY);
-      g_daily_locked = false;
+      string base_key = DailyStateKey(key);
+      string equity_key = base_key + "_EQ";
+      string lock_key = base_key + "_LOCK";
+      if(GlobalVariableCheck(equity_key))
+         g_day_start_equity = GlobalVariableGet(equity_key);
+      else
+      {
+         g_day_start_equity = AccountInfoDouble(ACCOUNT_EQUITY);
+         GlobalVariableSet(equity_key, g_day_start_equity);
+      }
+      g_daily_locked = GlobalVariableCheck(lock_key) && GlobalVariableGet(lock_key) > 0.5;
    }
+
    if(g_day_start_equity > 0.0)
    {
       double loss_pct = 100.0 * (g_day_start_equity - AccountInfoDouble(ACCOUNT_EQUITY)) / g_day_start_equity;
-      if(loss_pct >= InpDailyLossLimitPercent) g_daily_locked = true;
+      if(loss_pct >= InpDailyLossLimitPercent)
+      {
+         g_daily_locked = true;
+         GlobalVariableSet(DailyStateKey(key) + "_LOCK", 1.0);
+      }
    }
 }
 
@@ -107,9 +127,14 @@ bool IsNewBar()
 int OnInit()
 {
    if(InpRiskPercent <= 0.0 || InpRiskPercent > 1.0 ||
-      InpDailyLossLimitPercent <= 0.0 || InpStopATR <= 0.0 || InpTargetATR <= 0.0)
+      InpDailyLossLimitPercent <= 0.0 || InpStopATR <= 0.0 || InpTargetATR <= 0.0 ||
+      InpFastEMA != 20 || InpSlowEMA != 50 || InpRSIPeriod != 14 || InpATRPeriod != 14 ||
+      InpMinProbability <= 0.0 || InpMinProbability > 1.0 ||
+      InpMinProbabilityEdge < 0.0 || InpMinProbabilityEdge > 1.0 ||
+      InpMinATRPercent <= 0.0 || InpMaxATRPercent <= InpMinATRPercent ||
+      InpMaxSpreadPoints <= 0 || InpSlippagePoints < 0)
    {
-      Print("Invalid risk inputs. Risk per trade must be >0 and <=1%.");
+      Print("Invalid inputs. Model feature contract requires EMA 20/50 and RSI/ATR 14; risk must be >0 and <=1%.");
       return INIT_PARAMETERS_INCORRECT;
    }
 
@@ -243,6 +268,21 @@ void OnTick()
    double ask = SymbolInfoDouble(_Symbol, SYMBOL_ASK);
    double bid = SymbolInfoDouble(_Symbol, SYMBOL_BID);
    int digits = (int)SymbolInfoInteger(_Symbol, SYMBOL_DIGITS);
+   ENUM_ORDER_TYPE order_type = buy_signal ? ORDER_TYPE_BUY : ORDER_TYPE_SELL;
+   double entry_price = buy_signal ? ask : bid;
+   double required_margin = 0.0;
+   if(!OrderCalcMargin(order_type, _Symbol, lots, entry_price, required_margin))
+   {
+      Print("Trade skipped: OrderCalcMargin failed. Error=", GetLastError());
+      return;
+   }
+   if(required_margin > AccountInfoDouble(ACCOUNT_MARGIN_FREE))
+   {
+      Print("Trade skipped: insufficient free margin. Required=", required_margin,
+            " free=", AccountInfoDouble(ACCOUNT_MARGIN_FREE));
+      return;
+   }
+
    bool sent = false;
    if(buy_signal)
    {
@@ -250,16 +290,23 @@ void OnTick()
       double tp = NormalizeDouble(ask + target_distance, digits);
       sent = trade.Buy(lots, _Symbol, 0.0, sl, tp, "Madar AI Gold Pro BUY");
    }
-   else if(sell_signal)
+   else
    {
       double sl = NormalizeDouble(bid + stop_distance, digits);
       double tp = NormalizeDouble(bid - target_distance, digits);
       sent = trade.Sell(lots, _Symbol, 0.0, sl, tp, "Madar AI Gold Pro SELL");
    }
 
-   if(!sent)
-      Print("Order rejected. Retcode=", trade.ResultRetcode(), " ", trade.ResultRetcodeDescription());
+   uint retcode = trade.ResultRetcode();
+   bool execution_accepted = sent &&
+      (retcode == TRADE_RETCODE_DONE ||
+       retcode == TRADE_RETCODE_DONE_PARTIAL ||
+       retcode == TRADE_RETCODE_PLACED);
+   if(!execution_accepted)
+      Print("Order not confirmed. Retcode=", retcode, " ", trade.ResultRetcodeDescription(),
+            " last_error=", GetLastError());
    else
-      Print("Order accepted. AI probabilities S/N/B=", p_sell, "/", p_neutral, "/", p_buy,
-            " lots=", lots, " (verify fills and risk in tester).");
+      Print("Trade server response=", retcode, " ", trade.ResultRetcodeDescription(),
+            ". AI S/N/B=", p_sell, "/", p_neutral, "/", p_buy, " lots=", lots,
+            ". Check actual deal/fill in account history.");
 }
