@@ -96,13 +96,13 @@ jobs:
       - name: Prepare native MT5 Strategy Tester configuration
         shell: pwsh
         run: |
-          $symbol = "\${{ inputs.symbol }}"
+          $symbol = "${{ inputs.symbol }}"
           if (!$symbol) { $symbol = "XAUUSD" }
-          $period = "\${{ inputs.period }}"
+          $period = "${{ inputs.period }}"
           if (!$period) { $period = "M15" }
-          $from = "\${{ inputs.from_date }}"
+          $from = "${{ inputs.from_date }}"
           if (!$from) { $from = "2024.01.01" }
-          $to = "\${{ inputs.to_date }}"
+          $to = "${{ inputs.to_date }}"
           if (!$to) { $to = "2026.12.01" }
           $tester = @"
           [Tester]
