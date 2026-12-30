@@ -72,8 +72,11 @@ double NormalizeVolume(double volume)
    double vmax = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_MAX);
    double step = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_STEP);
    if(step <= 0.0) return 0.0;
+   // Never round a risk-sized order UP to the broker minimum: that can exceed
+   // the configured risk budget. Skip the trade when minimum volume is too large.
    volume = MathFloor(volume / step) * step;
-   volume = MathMax(vmin, MathMin(vmax, volume));
+   if(volume < vmin) return 0.0;
+   volume = MathMin(vmax, volume);
    int digits = 2;
    if(step < 0.01) digits = 3;
    if(step < 0.001) digits = 4;
@@ -227,6 +230,13 @@ void OnTick()
 
    double stop_distance = atr * InpStopATR;
    double target_distance = atr * InpTargetATR;
+   int stops_level = (int)SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL);
+   double min_stop_distance = stops_level * _Point;
+   if(stop_distance < min_stop_distance || target_distance < min_stop_distance)
+   {
+      Print("Trade skipped: ATR stop/target is below broker minimum stop distance.");
+      return;
+   }
    double lots = CalculateLots(stop_distance);
    if(lots <= 0.0) return;
 
