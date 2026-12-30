@@ -71,7 +71,7 @@ jobs:
       - name: Install EA into terminal data directory
         shell: pwsh
         run: |
-          $dataRoot = "$env:RUNNER_TEMP\MT5Data"
+          $dataRoot = Split-Path $env:MT5_TERMINAL -Parent
           $experts = Join-Path $dataRoot "MQL5\Experts\MadarAI"
           New-Item -ItemType Directory -Force -Path $experts | Out-Null
           Copy-Item "MadarAI\MadarAI_GoldPro.mq5" $experts
