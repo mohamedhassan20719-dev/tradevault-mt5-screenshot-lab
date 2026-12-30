@@ -30,3 +30,10 @@ repository and Actions are enabled.
 - The project uses no paid AI API and has no unlimited data source.
 - Outreach drafts require human review and must comply with platform rules,
   consent requirements and applicable law.
+
+
+## Research engine update
+The discovery layer now combines configured public RSS feeds with date-sorted public Hacker News comments through the Algolia HN Search API. Each returned item links to its original public discussion. A keyword match is only a signal; the dashboard keeps human review mandatory.
+
+## Open-source design references
+See `UPSTREAMS.md` for the open-source projects reviewed and the specific patterns adopted. Their full applications are not copied or deployed as nested services: several require paid providers, OAuth credentials, databases, or always-on servers that are not available in this free GitHub Actions setup.
