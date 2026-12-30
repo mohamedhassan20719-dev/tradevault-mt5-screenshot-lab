@@ -28,7 +28,8 @@ def run():
     ranked = rank(community_items)
     crm = load_crm()
     # Remove older news-only records: they are not buyer prospects.
-    crm["leads"] = {k: v for k, v in crm["leads"].items() if not str(v.get("source", "")).startswith("Google News")}
+    valid_intent = ("looking for", "need", "recommend", "best tool", "alternative to", "hire", "purchase", "buy", "anyone using", "where can i get", "can someone build", "suggest a", "which ea", "mt5 robot", "trading bot")
+    crm["leads"] = {k: v for k, v in crm["leads"].items() if any(term in str(v.get("evidence", "")).lower() for term in valid_intent)}
     now = datetime.now(timezone.utc).isoformat()
     new_count = 0
     for item in ranked:
