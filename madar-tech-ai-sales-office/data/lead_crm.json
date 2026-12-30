@@ -1,19 +1,4 @@
 {
   "version": 1,
-  "leads": {
-    "a20fef11884db4d31745": {
-      "id": "a20fef11884db4d31745",
-      "title": "Anthropic has suspended its work with Mercor, the $20B AI data startup",
-      "url": "https://discuss.google.dev/t/trusted-automation-with-google-antigravity-scaling-secure-finance-integrations-from-40-days-to-5/383313",
-      "product_id": "payhip-ai-prompts",
-      "product_name": "Madar Tech AI Money-Making Prompt Library",
-      "score": 4,
-      "evidence": "automation",
-      "source": "Hacker News — AI workflow requests",
-      "first_seen": "2026-12-30T13:42:09.420515+00:00",
-      "last_seen": "2026-12-30T13:42:09.420515+00:00",
-      "status": "new",
-      "next_action": "Review source and decide whether a relevant reply is appropriate."
-    }
-  }
+  "leads": {}
 }
