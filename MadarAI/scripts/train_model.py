@@ -86,8 +86,13 @@ def train(csv_path: Path, output_path: Path) -> dict:
     if labels.nunique() != 3 or labels.value_counts().min() < 30:
         raise ValueError("Need at least 30 examples in each SELL/NEUTRAL/BUY class.")
     split = int(len(data) * 0.8)
-    x_train, x_test = data.iloc[:split], data.iloc[split:]
-    y_train, y_test = labels.iloc[:split], labels.iloc[split:]
+    # Labels look 3 bars ahead: purge the final 3 training rows to prevent
+    # their label horizon from overlapping the first test observations.
+    purge = 3
+    if split <= purge or len(data) - split < 100:
+        raise ValueError("Not enough data for a purged chronological holdout.")
+    x_train, x_test = data.iloc[:split-purge], data.iloc[split:]
+    y_train, y_test = labels.iloc[:split-purge], labels.iloc[split:]
     scaler = StandardScaler().fit(x_train)
     model = LogisticRegression(max_iter=2000, class_weight="balanced", random_state=17)
     model.fit(scaler.transform(x_train), y_train)
