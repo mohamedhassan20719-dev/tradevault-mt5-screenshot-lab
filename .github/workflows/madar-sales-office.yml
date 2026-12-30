@@ -10,6 +10,9 @@ on:
   workflow_dispatch:
   schedule:
     - cron: "15 6 * * *"
+concurrency:
+  group: madar-sales-office-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: write
 jobs:
