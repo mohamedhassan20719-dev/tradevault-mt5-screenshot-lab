@@ -4,7 +4,7 @@
 //+------------------------------------------------------------------+
 #property strict
 #property version   "1.00"
-#property description "Madar AI Speed Scalper: chart-symbol trading, EMA/RSI/ATR signals, risk sizing, daily guard and one-way ATR trailing."
+#property description "Madar AI Speed Scalper: chart-symbol trading, EMA/RSI/ATR signals, risk sizing and daily guard; broker-side initial SL/TP only."
 
 
 enum ENUM_MADAR_MODE
@@ -25,9 +25,6 @@ input double InpFastSellRSI = 48.0;
 input int InpATRPeriod = 14;
 input double InpStopATR = 1.8;
 input double InpTargetATR = 2.4;
-input double InpTrailStartATR = 1.0;
-input double InpTrailDistanceATR = 0.8;
-input double InpTrailStepATR = 0.15;
 input int InpMaxSpreadPoints = 80;
 input double InpMaxDailyLossPercent = 3.0;
 input int InpMaxTradesPerDay = 8;
@@ -45,8 +42,6 @@ datetime g_last_bar = 0;
 int g_day_key = -1;
 int g_trades_today = 0;
 double g_day_start_equity = 0.0;
-datetime g_last_trail_attempt = 0;
-ulong g_last_trail_ticket = 0;
 string g_panel = "MADAR_SPEED_SCALPER_PANEL";
 
 bool IsAcceptedTradeRetcode(const uint retcode)
@@ -280,114 +275,6 @@ bool HasOurPosition()
    return false;
 }
 
-double PriceDownToTick(const double price)
-{
-   double tick_size = SymbolInfoDouble(_Symbol, SYMBOL_TRADE_TICK_SIZE);
-   if(tick_size <= 0.0)
-      return 0.0;
-   double rounded = MathFloor(price / tick_size + 1e-10) * tick_size;
-   return NormalizeDouble(rounded, (int)SymbolInfoInteger(_Symbol, SYMBOL_DIGITS));
-}
-
-double PriceUpToTick(const double price)
-{
-   double tick_size = SymbolInfoDouble(_Symbol, SYMBOL_TRADE_TICK_SIZE);
-   if(tick_size <= 0.0)
-      return 0.0;
-   double rounded = MathCeil(price / tick_size - 1e-10) * tick_size;
-   return NormalizeDouble(rounded, (int)SymbolInfoInteger(_Symbol, SYMBOL_DIGITS));
-}
-
-void ManageTrailing()
-{
-   double atr = 0.0;
-   if(!ReadValue(hATR, 1, atr) || atr <= 0.0)
-      return;
-
-   MqlTick tick;
-   if(!SymbolInfoTick(_Symbol, tick))
-      return;
-
-   double point = SymbolInfoDouble(_Symbol, SYMBOL_POINT);
-   double tick_size = SymbolInfoDouble(_Symbol, SYMBOL_TRADE_TICK_SIZE);
-   if(point <= 0.0 || tick_size <= 0.0)
-      return;
-
-   long stops_level = SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL);
-   long freeze_level = SymbolInfoInteger(_Symbol, SYMBOL_TRADE_FREEZE_LEVEL);
-   double spread = MathMax(0.0, tick.ask - tick.bid);
-
-   // Keep the requested stop safely outside broker stop/freeze zones.
-   // Extra spread and tick-size room reduces race-condition rejections
-   // when the quote changes between calculation and server processing.
-   double broker_distance = MathMax((double)stops_level, (double)freeze_level) * point;
-   double safety_distance = broker_distance + spread + (3.0 * tick_size) + point;
-   double start_distance = atr * InpTrailStartATR;
-   double trail_distance = MathMax(atr * InpTrailDistanceATR, safety_distance);
-   double step_distance = MathMax(atr * InpTrailStepATR, tick_size);
-
-   for(int i = PositionsTotal() - 1; i >= 0; --i)
-   {
-      ulong ticket = PositionGetTicket(i);
-      if(ticket == 0 || !PositionSelectByTicket(ticket))
-         continue;
-      if(PositionGetString(POSITION_SYMBOL) != _Symbol ||
-         (ulong)PositionGetInteger(POSITION_MAGIC) != InpMagic)
-         continue;
-
-      // Avoid hammering the trade server after a rejected modification.
-      if(ticket == g_last_trail_ticket &&
-         (TimeCurrent() - g_last_trail_attempt) < 5)
-         continue;
-
-      ENUM_POSITION_TYPE type = (ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE);
-      double open_price = PositionGetDouble(POSITION_PRICE_OPEN);
-      double old_sl = PositionGetDouble(POSITION_SL);
-      double tp = PositionGetDouble(POSITION_TP);
-      double candidate = 0.0;
-
-      if(type == POSITION_TYPE_BUY)
-      {
-         if(tick.bid - open_price < start_distance)
-            continue;
-         candidate = PriceDownToTick(tick.bid - trail_distance);
-         if(candidate <= 0.0 || (tick.bid - candidate) < safety_distance)
-            continue;
-         if(old_sl > 0.0 && candidate <= old_sl + step_distance)
-            continue;
-         if(candidate <= open_price)
-            continue; // Only trail after price has moved enough to lock a profit.
-      }
-      else if(type == POSITION_TYPE_SELL)
-      {
-         if(open_price - tick.ask < start_distance)
-            continue;
-         candidate = PriceUpToTick(tick.ask + trail_distance);
-         if(candidate <= tick.ask || (candidate - tick.ask) < safety_distance)
-            continue;
-         if(old_sl > 0.0 && candidate >= old_sl - step_distance)
-            continue;
-         if(candidate >= open_price)
-            continue;
-      }
-      else
-         continue;
-
-      if(ModifyPositionStops(ticket, candidate, tp))
-      {
-         g_last_trail_ticket = 0;
-         g_last_trail_attempt = 0;
-      }
-      else
-      {
-         g_last_trail_ticket = ticket;
-         g_last_trail_attempt = TimeCurrent();
-         PrintFormat("Madar trailing modification deferred after broker rejection. ticket=%I64u",
-                     ticket);
-      }
-   }
-}
-
 bool SendEntry(const ENUM_ORDER_TYPE order_type, const double atr)
 {
    MqlTick tick;
@@ -495,8 +382,7 @@ int OnInit()
       InpFastBuyRSI < 0.0 || InpFastBuyRSI > 100.0 ||
       InpFastSellRSI < 0.0 || InpFastSellRSI > 100.0 ||
       InpStopATR <= 0.0 || InpTargetATR <= 0.0 ||
-      InpTrailStartATR <= 0.0 || InpTrailDistanceATR <= 0.0 ||
-      InpTrailStepATR < 0.0 || InpMaxSpreadPoints < 0 ||
+      InpMaxSpreadPoints < 0 ||
       InpMaxDailyLossPercent <= 0.0 || InpMaxDailyLossPercent > 100.0 ||
       InpMaxTradesPerDay < 1 || InpDeviationPoints < 0)
    {
@@ -525,7 +411,6 @@ void OnTick()
    if(!CreateIndicators())
       return;
 
-   ManageTrailing();
    UpdatePanel();
 
    if(!IsNewBar() || !DailyRiskAllowed() || HasOurPosition())
