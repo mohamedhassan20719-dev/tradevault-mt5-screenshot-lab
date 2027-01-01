@@ -50,11 +50,16 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $work = Join-Path $env:RUNNER_TEMP "MadarCompile\MQL5\Experts"
-          New-Item -ItemType Directory -Force -Path $work | Out-Null
-          $source = Join-Path $work "Madar_AI_Speed_Scalper_EA.mq5"
+          $terminalData = Join-Path $env:APPDATA "MetaQuotes\Terminal"
+          $dataRoot = Get-ChildItem -Path $terminalData -Directory -ErrorAction SilentlyContinue |
+            Where-Object { Test-Path (Join-Path $_.FullName "MQL5\Include\Trade\Trade.mqh") } |
+            Select-Object -First 1
+          if (-not $dataRoot) { throw "MT5 terminal data folder with MQL5\Include\Trade\Trade.mqh was not found." }
+          $experts = Join-Path $dataRoot.FullName "MQL5\Experts\Madar"
+          New-Item -ItemType Directory -Force -Path $experts | Out-Null
+          $source = Join-Path $experts "Madar_AI_Speed_Scalper_EA.mq5"
           Copy-Item "experts/Madar_AI_Speed_Scalper_EA.mq5" $source -Force
-          $log = Join-Path $work "Madar_AI_Speed_Scalper_EA.log"
+          $log = Join-Path $experts "Madar_AI_Speed_Scalper_EA.log"
           $arguments = "/compile:" + [char]34 + $source + [char]34 + " /log:" + [char]34 + $log + [char]34
           Start-Process -FilePath $env:METAEDITOR -ArgumentList $arguments -Wait | Out-Null
           Start-Sleep -Seconds 3
@@ -63,7 +68,7 @@ jobs:
           Write-Host $logText
           if ($logText -notmatch "0 errors") { throw "MetaEditor did not report zero compiler errors." }
           if ($logText -notmatch "0 warnings") { throw "MetaEditor reported warnings; blocking release artifact." }
-          $ex5 = Join-Path $work "Madar_AI_Speed_Scalper_EA.ex5"
+          $ex5 = Join-Path $experts "Madar_AI_Speed_Scalper_EA.ex5"
           if (-not (Test-Path $ex5)) { throw "EX5 output was not generated." }
           New-Item -ItemType Directory -Force -Path release | Out-Null
           Copy-Item $ex5 "release/"
