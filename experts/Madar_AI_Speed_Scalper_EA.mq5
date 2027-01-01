@@ -45,6 +45,8 @@ datetime g_last_bar = 0;
 int g_day_key = -1;
 int g_trades_today = 0;
 double g_day_start_equity = 0.0;
+datetime g_last_trail_attempt = 0;
+ulong g_last_trail_ticket = 0;
 string g_panel = "MADAR_SPEED_SCALPER_PANEL";
 
 bool IsAcceptedTradeRetcode(const uint retcode)
@@ -307,12 +309,22 @@ void ManageTrailing()
       return;
 
    double point = SymbolInfoDouble(_Symbol, SYMBOL_POINT);
+   double tick_size = SymbolInfoDouble(_Symbol, SYMBOL_TRADE_TICK_SIZE);
+   if(point <= 0.0 || tick_size <= 0.0)
+      return;
+
    long stops_level = SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL);
    long freeze_level = SymbolInfoInteger(_Symbol, SYMBOL_TRADE_FREEZE_LEVEL);
-   double min_distance = (MathMax(stops_level, freeze_level) + 1) * point;
+   double spread = MathMax(0.0, tick.ask - tick.bid);
+
+   // Keep the requested stop safely outside broker stop/freeze zones.
+   // Extra spread and tick-size room reduces race-condition rejections
+   // when the quote changes between calculation and server processing.
+   double broker_distance = MathMax((double)stops_level, (double)freeze_level) * point;
+   double safety_distance = broker_distance + spread + (3.0 * tick_size) + point;
    double start_distance = atr * InpTrailStartATR;
-   double trail_distance = atr * InpTrailDistanceATR;
-   double step_distance = atr * InpTrailStepATR;
+   double trail_distance = MathMax(atr * InpTrailDistanceATR, safety_distance);
+   double step_distance = MathMax(atr * InpTrailStepATR, tick_size);
 
    for(int i = PositionsTotal() - 1; i >= 0; --i)
    {
@@ -321,6 +333,11 @@ void ManageTrailing()
          continue;
       if(PositionGetString(POSITION_SYMBOL) != _Symbol ||
          (ulong)PositionGetInteger(POSITION_MAGIC) != InpMagic)
+         continue;
+
+      // Avoid hammering the trade server after a rejected modification.
+      if(ticket == g_last_trail_ticket &&
+         (TimeCurrent() - g_last_trail_attempt) < 5)
          continue;
 
       ENUM_POSITION_TYPE type = (ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE);
@@ -333,9 +350,8 @@ void ManageTrailing()
       {
          if(tick.bid - open_price < start_distance)
             continue;
-         candidate = PriceDownToTick(MathMin(tick.bid - trail_distance,
-                                             tick.bid - min_distance));
-         if(candidate <= 0.0 || candidate >= tick.bid)
+         candidate = PriceDownToTick(tick.bid - trail_distance);
+         if(candidate <= 0.0 || (tick.bid - candidate) < safety_distance)
             continue;
          if(old_sl > 0.0 && candidate <= old_sl + step_distance)
             continue;
@@ -346,9 +362,8 @@ void ManageTrailing()
       {
          if(open_price - tick.ask < start_distance)
             continue;
-         candidate = PriceUpToTick(MathMax(tick.ask + trail_distance,
-                                           tick.ask + min_distance));
-         if(candidate <= tick.ask)
+         candidate = PriceUpToTick(tick.ask + trail_distance);
+         if(candidate <= tick.ask || (candidate - tick.ask) < safety_distance)
             continue;
          if(old_sl > 0.0 && candidate >= old_sl - step_distance)
             continue;
@@ -358,8 +373,18 @@ void ManageTrailing()
       else
          continue;
 
-      if(!ModifyPositionStops(ticket, candidate, tp))
-         PrintFormat("Madar trailing modification failed. ticket=%I64u", ticket);
+      if(ModifyPositionStops(ticket, candidate, tp))
+      {
+         g_last_trail_ticket = 0;
+         g_last_trail_attempt = 0;
+      }
+      else
+      {
+         g_last_trail_ticket = ticket;
+         g_last_trail_attempt = TimeCurrent();
+         PrintFormat("Madar trailing modification deferred after broker rejection. ticket=%I64u",
+                     ticket);
+      }
    }
 }
 
