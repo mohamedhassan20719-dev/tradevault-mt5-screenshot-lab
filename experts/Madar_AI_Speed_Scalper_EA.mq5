@@ -1,6 +1,6 @@
 //+------------------------------------------------------------------+
 //| Madar AI Speed Scalper EA                                        |
-//| Chart-symbol scalper with ATR risk sizing and one-way trailing    |
+//| Chart-symbol scalper with ATR risk sizing and broker-side SL/TP   |
 //+------------------------------------------------------------------+
 #property strict
 #property version   "1.00"
@@ -52,41 +52,27 @@ bool IsAcceptedTradeRetcode(const uint retcode)
            retcode == TRADE_RETCODE_NO_CHANGES);
 }
 
-ENUM_ORDER_TYPE_FILLING GetSymbolFillingMode()
+bool GetSymbolFillingMode(ENUM_ORDER_TYPE_FILLING &mode)
 {
    long flags = SymbolInfoInteger(_Symbol, SYMBOL_FILLING_MODE);
-   if((flags & SYMBOL_FILLING_FOK) == SYMBOL_FILLING_FOK)
-      return ORDER_FILLING_FOK;
-   if((flags & SYMBOL_FILLING_IOC) == SYMBOL_FILLING_IOC)
-      return ORDER_FILLING_IOC;
-   return ORDER_FILLING_RETURN;
-}
-
-bool ModifyPositionStops(const ulong ticket, const double sl, const double tp)
-{
-   MqlTradeRequest request;
-   MqlTradeResult result;
-   ZeroMemory(request);
-   ZeroMemory(result);
-   request.action   = TRADE_ACTION_SLTP;
-   request.position = ticket;
-   request.symbol   = _Symbol;
-   request.magic    = InpMagic;
-   request.sl       = sl;
-   request.tp       = tp;
-   if(!OrderSend(request, result))
+   long execution = SymbolInfoInteger(_Symbol, SYMBOL_TRADE_EXEMODE);
+   if((flags & SYMBOL_FILLING_FOK) != 0)
    {
-      PrintFormat("Madar SLTP request failed. ticket=%I64u error=%d retcode=%u",
-                  ticket, GetLastError(), result.retcode);
-      return false;
+      mode = ORDER_FILLING_FOK;
+      return true;
    }
-   if(!IsAcceptedTradeRetcode(result.retcode))
+   if((flags & SYMBOL_FILLING_IOC) != 0)
    {
-      PrintFormat("Madar SLTP rejected. ticket=%I64u retcode=%u comment=%s",
-                  ticket, result.retcode, result.comment);
-      return false;
+      mode = ORDER_FILLING_IOC;
+      return true;
    }
-   return true;
+   if(execution != SYMBOL_TRADE_EXECUTION_MARKET)
+   {
+      mode = ORDER_FILLING_RETURN;
+      return true;
+   }
+   Print("Madar: no supported filling policy for this symbol.");
+   return false;
 }
 
 bool SendMarketOrder(const ENUM_ORDER_TYPE order_type,
@@ -113,8 +99,19 @@ bool SendMarketOrder(const ENUM_ORDER_TYPE order_type,
    request.sl           = sl;
    request.tp           = tp;
    request.deviation    = (ulong)InpDeviationPoints;
-   request.type_filling = GetSymbolFillingMode();
+   if(!GetSymbolFillingMode(request.type_filling))
+      return false;
    request.comment      = comment;
+
+   MqlTradeCheckResult check;
+   ZeroMemory(check);
+   if(!OrderCheck(request, check))
+   {
+      retcode = check.retcode;
+      PrintFormat("Madar OrderCheck rejected entry. retcode=%u comment=%s",
+                  check.retcode, check.comment);
+      return false;
+   }
 
    if(!OrderSend(request, result))
    {
@@ -217,6 +214,39 @@ double NormalizeVolume(const double raw_volume)
    return volume;
 }
 
+double DirectionalExposure(const ENUM_ORDER_TYPE order_type)
+{
+   double exposure = 0.0;
+   for(int i = PositionsTotal() - 1; i >= 0; --i)
+   {
+      ulong ticket = PositionGetTicket(i);
+      if(ticket == 0 || !PositionSelectByTicket(ticket))
+         continue;
+      if(PositionGetString(POSITION_SYMBOL) != _Symbol)
+         continue;
+      ENUM_POSITION_TYPE side = (ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE);
+      if((order_type == ORDER_TYPE_BUY && side == POSITION_TYPE_BUY) ||
+         (order_type == ORDER_TYPE_SELL && side == POSITION_TYPE_SELL))
+         exposure += PositionGetDouble(POSITION_VOLUME);
+   }
+
+   for(int i = OrdersTotal() - 1; i >= 0; --i)
+   {
+      ulong ticket = OrderGetTicket(i);
+      if(ticket == 0 || OrderGetString(ORDER_SYMBOL) != _Symbol)
+         continue;
+      ENUM_ORDER_TYPE type = (ENUM_ORDER_TYPE)OrderGetInteger(ORDER_TYPE);
+      bool buy_pending = (type == ORDER_TYPE_BUY_LIMIT || type == ORDER_TYPE_BUY_STOP ||
+                          type == ORDER_TYPE_BUY_STOP_LIMIT);
+      bool sell_pending = (type == ORDER_TYPE_SELL_LIMIT || type == ORDER_TYPE_SELL_STOP ||
+                           type == ORDER_TYPE_SELL_STOP_LIMIT);
+      if((order_type == ORDER_TYPE_BUY && buy_pending) ||
+         (order_type == ORDER_TYPE_SELL && sell_pending))
+         exposure += OrderGetDouble(ORDER_VOLUME_CURRENT);
+   }
+   return exposure;
+}
+
 double CalculateVolume(const double stop_distance, const ENUM_ORDER_TYPE order_type)
 {
    if(InpRiskPercent <= 0.0 || InpRiskPercent > 5.0 || stop_distance <= 0.0)
@@ -238,6 +268,18 @@ double CalculateVolume(const double stop_distance, const ENUM_ORDER_TYPE order_t
    double volume = NormalizeVolume(risk_money / loss_per_lot);
    if(volume <= 0.0)
       return 0.0;
+
+   // Respect SYMBOL_VOLUME_LIMIT across same-direction positions and pending orders.
+   double directional_limit = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_LIMIT);
+   if(directional_limit > 0.0)
+   {
+      double remaining = directional_limit - DirectionalExposure(order_type);
+      if(remaining < SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_MIN))
+         return 0.0;
+      volume = NormalizeVolume(MathMin(volume, remaining));
+      if(volume <= 0.0)
+         return 0.0;
+   }
 
    double margin = 0.0;
    MqlTick tick;
@@ -338,6 +380,19 @@ bool SendEntry(const ENUM_ORDER_TYPE order_type, const double atr)
    }
    if(sl <= 0.0 || tp <= 0.0)
       return false;
+
+   // Validate final tick-rounded SL/TP against the live closing quote and broker stop level.
+   double stop_floor = (SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL) + 1) * point;
+   if(is_buy)
+   {
+      if((tick.bid - sl) < stop_floor || (tp - tick.bid) < stop_floor)
+         return false;
+   }
+   else
+   {
+      if((sl - tick.ask) < stop_floor || (tick.ask - tp) < stop_floor)
+         return false;
+   }
 
    double actual_stop_distance = MathAbs(entry - sl);
    double volume = CalculateVolume(actual_stop_distance, order_type);
