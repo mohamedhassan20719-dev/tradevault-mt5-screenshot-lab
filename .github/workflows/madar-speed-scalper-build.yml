@@ -61,19 +61,26 @@ jobs:
           # MetaEditor resolves standard includes from the terminal's MQL5 tree.
           # Search both program and data locations, then stage the discovered Include tree
           # beside the MetaEditor installation so the compiler and source share one root.
-          $searchRoots = @(
-            $env:MT5_INSTALL_DIR,
-            (Join-Path $env:APPDATA "MetaQuotes\Terminal"),
-            $env:ProgramFiles,
-            ${env:ProgramFiles(x86)}
-          ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -Unique
-
+          $candidateHeaders = @(
+            (Join-Path $env:MT5_INSTALL_DIR "MQL5\\Include\\Trade\\Trade.mqh"),
+            (Join-Path $env:APPDATA "MetaQuotes\\Terminal\\Common\\MQL5\\Include\\Trade\\Trade.mqh")
+          )
           $tradeHeader = $null
-          foreach ($root in $searchRoots) {
-            $tradeHeader = Get-ChildItem -Path $root -Filter "Trade.mqh" -File -Recurse -ErrorAction SilentlyContinue |
-              Where-Object { $_.FullName -match "[\\/]MQL5[\\/]Include[\\/]Trade[\\/]Trade\.mqh$" } |
+          foreach ($candidate in $candidateHeaders) {
+            if (Test-Path $candidate) { $tradeHeader = Get-Item $candidate; break }
+          }
+          if (-not $tradeHeader) {
+            $dataRoot = Join-Path $env:APPDATA "MetaQuotes\\Terminal"
+            if (Test-Path $dataRoot) {
+              $tradeHeader = Get-ChildItem -Path $dataRoot -Filter "Trade.mqh" -File -Recurse -ErrorAction SilentlyContinue |
+                Where-Object { $_.FullName -match "[\\\\/]MQL5[\\\\/]Include[\\\\/]Trade[\\\\/]Trade\\.mqh$" } |
+                Select-Object -First 1
+            }
+          }
+          if (-not $tradeHeader) {
+            $tradeHeader = Get-ChildItem -Path $env:MT5_INSTALL_DIR -Filter "Trade.mqh" -File -Recurse -ErrorAction SilentlyContinue |
+              Where-Object { $_.FullName -match "[\\\\/]MQL5[\\\\/]Include[\\\\/]Trade[\\\\/]Trade\\.mqh$" } |
               Select-Object -First 1
-            if ($tradeHeader) { break }
           }
           if (-not $tradeHeader) {
             throw "Could not locate the official MQL5 standard library Trade.mqh under install, terminal data, or Program Files roots."
