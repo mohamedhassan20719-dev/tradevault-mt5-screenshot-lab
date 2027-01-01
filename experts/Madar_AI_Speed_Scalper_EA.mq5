@@ -105,7 +105,7 @@ bool SendMarketOrder(const ENUM_ORDER_TYPE order_type,
 
    MqlTradeCheckResult check;
    ZeroMemory(check);
-   if(!OrderCheck(request, check))
+   if(!OrderCheck(request, check) || check.retcode != 0)
    {
       retcode = check.retcode;
       PrintFormat("Madar OrderCheck rejected entry. retcode=%u comment=%s",
