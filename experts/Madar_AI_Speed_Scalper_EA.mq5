@@ -275,6 +275,24 @@ bool HasOurPosition()
    return false;
 }
 
+double PriceDownToTick(const double price)
+{
+   double tick_size = SymbolInfoDouble(_Symbol, SYMBOL_TRADE_TICK_SIZE);
+   if(tick_size <= 0.0)
+      return 0.0;
+   double rounded = MathFloor(price / tick_size + 1e-10) * tick_size;
+   return NormalizeDouble(rounded, (int)SymbolInfoInteger(_Symbol, SYMBOL_DIGITS));
+}
+
+double PriceUpToTick(const double price)
+{
+   double tick_size = SymbolInfoDouble(_Symbol, SYMBOL_TRADE_TICK_SIZE);
+   if(tick_size <= 0.0)
+      return 0.0;
+   double rounded = MathCeil(price / tick_size - 1e-10) * tick_size;
+   return NormalizeDouble(rounded, (int)SymbolInfoInteger(_Symbol, SYMBOL_DIGITS));
+}
+
 bool SendEntry(const ENUM_ORDER_TYPE order_type, const double atr)
 {
    MqlTick tick;
