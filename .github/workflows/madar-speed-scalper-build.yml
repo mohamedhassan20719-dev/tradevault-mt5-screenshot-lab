@@ -62,8 +62,8 @@ jobs:
           # Search both program and data locations, then stage the discovered Include tree
           # beside the MetaEditor installation so the compiler and source share one root.
           $candidateHeaders = @(
-            (Join-Path $env:MT5_INSTALL_DIR "MQL5\\Include\\Trade\\Trade.mqh"),
-            (Join-Path $env:APPDATA "MetaQuotes\\Terminal\\Common\\MQL5\\Include\\Trade\\Trade.mqh")
+            (Join-Path $env:MT5_INSTALL_DIR "MQL5\Include\Trade\Trade.mqh"),
+            (Join-Path $env:APPDATA "MetaQuotes\Terminal\Common\MQL5\Include\Trade\Trade.mqh")
           )
           $tradeHeader = $null
           foreach ($candidate in $candidateHeaders) {
