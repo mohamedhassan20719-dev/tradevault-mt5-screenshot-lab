@@ -1,0 +1,79 @@
+name: Madar AI Speed Scalper - Native MT5 Compile
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "experts/Madar_AI_Speed_Scalper_EA.mq5"
+      - ".github/workflows/madar-speed-scalper-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run repository static QA
+        shell: pwsh
+        run: |
+          python -m unittest discover -s qa-project/tests -p "test_*.py" -v
+
+      - name: Install MetaTrader 5 and locate MetaEditor
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $installer = Join-Path $env:RUNNER_TEMP "mt5setup.exe"
+          Invoke-WebRequest -Uri "https://download.mql5.com/cdn/web/metaquotes.software.corp/mt5/mt5setup.exe" -OutFile $installer
+          if ((Get-Item $installer).Length -lt 1000000) { throw "MetaTrader installer download is unexpectedly small." }
+          $installDir = Join-Path $env:RUNNER_TEMP "MetaTrader5"
+          $process = Start-Process -FilePath $installer -ArgumentList @("/auto", ("/path:" + $installDir)) -PassThru
+          $deadline = (Get-Date).AddMinutes(15)
+          $editor = $null
+          while ((Get-Date) -lt $deadline) {
+            Start-Sleep -Seconds 5
+            $editor = Get-ChildItem -Path $installDir, (Join-Path $env:APPDATA "MetaQuotes\Terminal") -Filter "metaeditor64.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($editor) { break }
+            if ($process.HasExited -and $process.ExitCode -ne 0) { throw "MetaTrader installer failed with exit code $($process.ExitCode)." }
+          }
+          if (-not $editor) {
+            $editor = Get-ChildItem -Path $env:ProgramFiles, ${env:ProgramFiles(x86)} -Filter "metaeditor64.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          }
+          if (-not $editor) { throw "MetaEditor64.exe was not found." }
+          "METAEDITOR=$($editor.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Compile Madar EA with MetaEditor
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $work = Join-Path $env:RUNNER_TEMP "MadarCompile\MQL5\Experts"
+          New-Item -ItemType Directory -Force -Path $work | Out-Null
+          $source = Join-Path $work "Madar_AI_Speed_Scalper_EA.mq5"
+          Copy-Item "experts/Madar_AI_Speed_Scalper_EA.mq5" $source -Force
+          $log = Join-Path $work "Madar_AI_Speed_Scalper_EA.log"
+          $arguments = "/compile:" + [char]34 + $source + [char]34 + " /log:" + [char]34 + $log + [char]34
+          Start-Process -FilePath $env:METAEDITOR -ArgumentList $arguments -Wait | Out-Null
+          Start-Sleep -Seconds 3
+          if (-not (Test-Path $log)) { throw "MetaEditor did not create a compile log." }
+          $logText = Get-Content $log -Raw
+          Write-Host $logText
+          if ($logText -notmatch "0 errors") { throw "MetaEditor did not report zero compiler errors." }
+          if ($logText -notmatch "0 warnings") { throw "MetaEditor reported warnings; blocking release artifact." }
+          $ex5 = Join-Path $work "Madar_AI_Speed_Scalper_EA.ex5"
+          if (-not (Test-Path $ex5)) { throw "EX5 output was not generated." }
+          New-Item -ItemType Directory -Force -Path release | Out-Null
+          Copy-Item $ex5 "release/"
+          Copy-Item $log "release/MetaEditor-compile.log"
+          Copy-Item $source "release/"
+
+      - name: Upload compiled EX5 and compiler log
+        uses: actions/upload-artifact@v4
+        with:
+          name: Madar-AI-Speed-Scalper-EX5
+          path: release/*
+          if-no-files-found: error
+          retention-days: 30
