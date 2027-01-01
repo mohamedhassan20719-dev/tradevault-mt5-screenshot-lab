@@ -21,7 +21,9 @@ jobs:
       - name: Run repository static QA
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
           python -m unittest discover -s qa-project/tests -p "test_*.py" -v
+          if ($LASTEXITCODE -ne 0) { throw "Repository static QA failed." }
 
       - name: Install MetaTrader 5 and locate MetaEditor
         shell: pwsh
@@ -30,13 +32,14 @@ jobs:
           $installer = Join-Path $env:RUNNER_TEMP "mt5setup.exe"
           Invoke-WebRequest -Uri "https://download.mql5.com/cdn/web/metaquotes.software.corp/mt5/mt5setup.exe" -OutFile $installer
           if ((Get-Item $installer).Length -lt 1000000) { throw "MetaTrader installer download is unexpectedly small." }
+
           $installDir = Join-Path $env:RUNNER_TEMP "MetaTrader5"
           $process = Start-Process -FilePath $installer -ArgumentList @("/auto", ("/path:" + $installDir)) -PassThru
           $deadline = (Get-Date).AddMinutes(15)
           $editor = $null
           while ((Get-Date) -lt $deadline) {
             Start-Sleep -Seconds 5
-            $editor = Get-ChildItem -Path $installDir, (Join-Path $env:APPDATA "MetaQuotes\Terminal") -Filter "metaeditor64.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+            $editor = Get-ChildItem -Path $installDir -Filter "metaeditor64.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
             if ($editor) { break }
             if ($process.HasExited -and $process.ExitCode -ne 0) { throw "MetaTrader installer failed with exit code $($process.ExitCode)." }
           }
@@ -44,36 +47,74 @@ jobs:
             $editor = Get-ChildItem -Path $env:ProgramFiles, ${env:ProgramFiles(x86)} -Filter "metaeditor64.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
           }
           if (-not $editor) { throw "MetaEditor64.exe was not found." }
-          "METAEDITOR=$($editor.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
-      - name: Compile Madar EA with MetaEditor
+          "METAEDITOR=$($editor.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "MT5_INSTALL_DIR=$installDir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "MetaEditor: $($editor.FullName)"
+          Write-Host "Install directory: $installDir"
+
+      - name: Locate standard library and compile Madar EA
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $terminalData = Join-Path $env:APPDATA "MetaQuotes\Terminal"
-          $dataRoot = Get-ChildItem -Path $terminalData -Directory -ErrorAction SilentlyContinue |
-            Where-Object { Test-Path (Join-Path $_.FullName "MQL5\Include\Trade\Trade.mqh") } |
-            Select-Object -First 1
-          if (-not $dataRoot) { throw "MT5 terminal data folder with MQL5\Include\Trade\Trade.mqh was not found." }
-          $experts = Join-Path $dataRoot.FullName "MQL5\Experts\Madar"
+
+          # MetaEditor resolves standard includes from the terminal's MQL5 tree.
+          # Search both program and data locations, then stage the discovered Include tree
+          # beside the MetaEditor installation so the compiler and source share one root.
+          $searchRoots = @(
+            $env:MT5_INSTALL_DIR,
+            (Join-Path $env:APPDATA "MetaQuotes\Terminal"),
+            $env:ProgramFiles,
+            ${env:ProgramFiles(x86)}
+          ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -Unique
+
+          $tradeHeader = $null
+          foreach ($root in $searchRoots) {
+            $tradeHeader = Get-ChildItem -Path $root -Filter "Trade.mqh" -File -Recurse -ErrorAction SilentlyContinue |
+              Where-Object { $_.FullName -match "[\\/]MQL5[\\/]Include[\\/]Trade[\\/]Trade\.mqh$" } |
+              Select-Object -First 1
+            if ($tradeHeader) { break }
+          }
+          if (-not $tradeHeader) {
+            throw "Could not locate the official MQL5 standard library Trade.mqh under install, terminal data, or Program Files roots."
+          }
+
+          $includeDir = Split-Path (Split-Path (Split-Path $tradeHeader.FullName -Parent) -Parent) -Parent
+          if ((Split-Path $includeDir -Leaf) -ne "Include") { throw "Unexpected standard library layout: $includeDir" }
+          $targetInclude = Join-Path $env:MT5_INSTALL_DIR "MQL5\Include"
+          New-Item -ItemType Directory -Force -Path (Split-Path $targetInclude -Parent) | Out-Null
+          if ($includeDir -ne $targetInclude) {
+            if (Test-Path $targetInclude) { Remove-Item $targetInclude -Recurse -Force }
+            Copy-Item $includeDir $targetInclude -Recurse -Force
+          }
+          $verifiedHeader = Join-Path $targetInclude "Trade\Trade.mqh"
+          if (-not (Test-Path $verifiedHeader)) { throw "Trade.mqh was not staged at compiler include path: $verifiedHeader" }
+          Write-Host "Verified standard include: $verifiedHeader"
+
+          $experts = Join-Path $env:MT5_INSTALL_DIR "MQL5\Experts\Madar"
           New-Item -ItemType Directory -Force -Path $experts | Out-Null
           $source = Join-Path $experts "Madar_AI_Speed_Scalper_EA.mq5"
           Copy-Item "experts/Madar_AI_Speed_Scalper_EA.mq5" $source -Force
           $log = Join-Path $experts "Madar_AI_Speed_Scalper_EA.log"
+          $ex5 = Join-Path $experts "Madar_AI_Speed_Scalper_EA.ex5"
+          Remove-Item $log,$ex5 -Force -ErrorAction SilentlyContinue
+
           $arguments = "/compile:" + [char]34 + $source + [char]34 + " /log:" + [char]34 + $log + [char]34
-          Start-Process -FilePath $env:METAEDITOR -ArgumentList $arguments -Wait | Out-Null
-          Start-Sleep -Seconds 3
-          if (-not (Test-Path $log)) { throw "MetaEditor did not create a compile log." }
+          $compiler = Start-Process -FilePath $env:METAEDITOR -ArgumentList $arguments -Wait -PassThru
+          Write-Host "MetaEditor exit code: $($compiler.ExitCode)"
+          if (-not (Test-Path $log)) { throw "MetaEditor did not create a fresh compile log." }
           $logText = Get-Content $log -Raw
           Write-Host $logText
-          if ($logText -notmatch "0 errors") { throw "MetaEditor did not report zero compiler errors." }
-          if ($logText -notmatch "0 warnings") { throw "MetaEditor reported warnings; blocking release artifact." }
-          $ex5 = Join-Path $experts "Madar_AI_Speed_Scalper_EA.ex5"
-          if (-not (Test-Path $ex5)) { throw "EX5 output was not generated." }
+          if ($logText -notmatch "(?i)0 errors") { throw "Compile log does not confirm zero errors." }
+          if ($logText -notmatch "(?i)0 warnings") { throw "Compile log does not confirm zero warnings." }
+          if (-not (Test-Path $ex5)) { throw "Fresh EX5 output was not generated." }
+          if ((Get-Item $ex5).Length -lt 1024) { throw "EX5 output is unexpectedly small." }
+
           New-Item -ItemType Directory -Force -Path release | Out-Null
           Copy-Item $ex5 "release/"
           Copy-Item $log "release/MetaEditor-compile.log"
           Copy-Item $source "release/"
+          Get-ChildItem release | Select-Object Name,Length | Format-Table -AutoSize
 
       - name: Upload compiled EX5 and compiler log
         uses: actions/upload-artifact@v4
