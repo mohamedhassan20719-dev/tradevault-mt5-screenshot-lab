@@ -6,6 +6,7 @@ on:
     paths:
       - "experts/Madar_AI_Speed_Scalper_EA.mq5"
       - ".github/workflows/madar-speed-scalper-build.yml"
+      - "qa-project/**"
   workflow_dispatch:
 
 permissions:
