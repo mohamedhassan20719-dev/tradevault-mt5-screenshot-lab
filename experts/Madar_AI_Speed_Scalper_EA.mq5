@@ -6,8 +6,6 @@
 #property version   "1.00"
 #property description "Madar AI Speed Scalper: chart-symbol trading, EMA/RSI/ATR signals, risk sizing, daily guard and one-way ATR trailing."
 
-#include <Trade/Trade.mqh>
-CTrade trade;
 
 enum ENUM_MADAR_MODE
 {
@@ -48,6 +46,89 @@ int g_day_key = -1;
 int g_trades_today = 0;
 double g_day_start_equity = 0.0;
 string g_panel = "MADAR_SPEED_SCALPER_PANEL";
+
+bool IsAcceptedTradeRetcode(const uint retcode)
+{
+   return (retcode == TRADE_RETCODE_DONE ||
+           retcode == TRADE_RETCODE_DONE_PARTIAL ||
+           retcode == TRADE_RETCODE_PLACED ||
+           retcode == TRADE_RETCODE_NO_CHANGES);
+}
+
+ENUM_ORDER_TYPE_FILLING GetSymbolFillingMode()
+{
+   long flags = SymbolInfoInteger(_Symbol, SYMBOL_FILLING_MODE);
+   if((flags & SYMBOL_FILLING_FOK) == SYMBOL_FILLING_FOK)
+      return ORDER_FILLING_FOK;
+   if((flags & SYMBOL_FILLING_IOC) == SYMBOL_FILLING_IOC)
+      return ORDER_FILLING_IOC;
+   return ORDER_FILLING_RETURN;
+}
+
+bool ModifyPositionStops(const ulong ticket, const double sl, const double tp)
+{
+   MqlTradeRequest request;
+   MqlTradeResult result;
+   ZeroMemory(request);
+   ZeroMemory(result);
+   request.action   = TRADE_ACTION_SLTP;
+   request.position = ticket;
+   request.symbol   = _Symbol;
+   request.magic    = InpMagic;
+   request.sl       = sl;
+   request.tp       = tp;
+   if(!OrderSend(request, result))
+   {
+      PrintFormat("Madar SLTP request failed. ticket=%I64u error=%d retcode=%u",
+                  ticket, GetLastError(), result.retcode);
+      return false;
+   }
+   if(!IsAcceptedTradeRetcode(result.retcode))
+   {
+      PrintFormat("Madar SLTP rejected. ticket=%I64u retcode=%u comment=%s",
+                  ticket, result.retcode, result.comment);
+      return false;
+   }
+   return true;
+}
+
+bool SendMarketOrder(const ENUM_ORDER_TYPE order_type,
+                     const double volume,
+                     const double sl,
+                     const double tp,
+                     const string comment,
+                     uint &retcode)
+{
+   MqlTick tick;
+   if(!SymbolInfoTick(_Symbol, tick))
+      return false;
+
+   MqlTradeRequest request;
+   MqlTradeResult result;
+   ZeroMemory(request);
+   ZeroMemory(result);
+   request.action       = TRADE_ACTION_DEAL;
+   request.symbol       = _Symbol;
+   request.magic        = InpMagic;
+   request.volume       = volume;
+   request.type         = order_type;
+   request.price        = (order_type == ORDER_TYPE_BUY ? tick.ask : tick.bid);
+   request.sl           = sl;
+   request.tp           = tp;
+   request.deviation    = (ulong)InpDeviationPoints;
+   request.type_filling = GetSymbolFillingMode();
+   request.comment      = comment;
+
+   if(!OrderSend(request, result))
+   {
+      retcode = result.retcode;
+      PrintFormat("Madar OrderSend failed. error=%d retcode=%u comment=%s",
+                  GetLastError(), result.retcode, result.comment);
+      return false;
+   }
+   retcode = result.retcode;
+   return IsAcceptedTradeRetcode(result.retcode);
+}
 
 int DayKey()
 {
@@ -277,9 +358,8 @@ void ManageTrailing()
       else
          continue;
 
-      if(!trade.PositionModify(ticket, candidate, tp))
-         PrintFormat("Madar trailing modification failed. ticket=%I64u retcode=%u %s",
-                     ticket, trade.ResultRetcode(), trade.ResultRetcodeDescription());
+      if(!ModifyPositionStops(ticket, candidate, tp))
+         PrintFormat("Madar trailing modification failed. ticket=%I64u", ticket);
    }
 }
 
@@ -334,27 +414,16 @@ bool SendEntry(const ENUM_ORDER_TYPE order_type, const double atr)
    if(volume <= 0.0)
       return false;
 
-   trade.SetExpertMagicNumber(InpMagic);
-   trade.SetDeviationInPoints(InpDeviationPoints);
-   trade.SetTypeFillingBySymbol(_Symbol);
-
-   bool sent = false;
-   if(is_buy)
-      sent = trade.Buy(volume, _Symbol, 0.0, sl, tp, "Madar AI Speed Scalper");
-   else
-      sent = trade.Sell(volume, _Symbol, 0.0, sl, tp, "Madar AI Speed Scalper");
-
-   uint retcode = trade.ResultRetcode();
-   if(sent && (retcode == TRADE_RETCODE_DONE ||
-               retcode == TRADE_RETCODE_DONE_PARTIAL ||
-               retcode == TRADE_RETCODE_PLACED))
+   uint retcode = 0;
+   bool sent = SendMarketOrder(order_type, volume, sl, tp,
+                               "Madar AI Speed Scalper", retcode);
+   if(sent)
    {
       g_trades_today++;
       return true;
    }
 
-   PrintFormat("Madar entry failed. retcode=%u %s",
-               retcode, trade.ResultRetcodeDescription());
+   PrintFormat("Madar entry failed. retcode=%u", retcode);
    return false;
 }
 
@@ -410,9 +479,6 @@ int OnInit()
       return INIT_PARAMETERS_INCORRECT;
    }
 
-   trade.SetExpertMagicNumber(InpMagic);
-   trade.SetDeviationInPoints(InpDeviationPoints);
-   trade.SetTypeFillingBySymbol(_Symbol);
    CreateIndicators();
    ResetDailyState();
    UpdatePanel();
