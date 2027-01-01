@@ -57,7 +57,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $experts = Join-Path $env:MT5_INSTALL_DIR "MQL5\\Experts\\Madar"
+          $experts = Join-Path $env:MT5_INSTALL_DIR "MQL5\Experts\Madar"
           New-Item -ItemType Directory -Force -Path $experts | Out-Null
           $source = Join-Path $experts "Madar_AI_Speed_Scalper_EA.mq5"
           Copy-Item "experts/Madar_AI_Speed_Scalper_EA.mq5" $source -Force
