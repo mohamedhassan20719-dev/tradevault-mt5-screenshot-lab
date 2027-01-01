@@ -79,7 +79,7 @@ jobs:
             throw "Could not locate the official MQL5 standard library Trade.mqh under install, terminal data, or Program Files roots."
           }
 
-          $includeDir = Split-Path (Split-Path (Split-Path $tradeHeader.FullName -Parent) -Parent) -Parent
+          $includeDir = Split-Path (Split-Path $tradeHeader.FullName -Parent) -Parent
           if ((Split-Path $includeDir -Leaf) -ne "Include") { throw "Unexpected standard library layout: $includeDir" }
           $targetInclude = Join-Path $env:MT5_INSTALL_DIR "MQL5\Include"
           New-Item -ItemType Directory -Force -Path (Split-Path $targetInclude -Parent) | Out-Null
