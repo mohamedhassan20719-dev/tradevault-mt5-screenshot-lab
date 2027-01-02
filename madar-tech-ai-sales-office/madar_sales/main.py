@@ -9,7 +9,7 @@ from .dashboard import build_dashboard
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "output"
 DATA = ROOT / "data"
-FIELDS = ["score","signal_quality","title","summary","source","source_type","published","budget","url","product_name","product_url","keyword_matches","intent_matches","negative_matches","lead_status","evidence_type","contact_channel"]
+FIELDS = ["score","signal_quality","title","summary","source","source_type","published","budget","url","product_name","product_url","keyword_matches","intent_matches","negative_matches","lead_status","product_fit_status","evidence_type","contact_channel"]
 
 def load_crm():
     path = DATA / "lead_crm.json"
@@ -43,13 +43,14 @@ def run():
             "id": key, "title": item["title"], "url": item["url"],
             "product_id": item["product_id"], "product_name": item["product_name"],
             "score": item["score"], "evidence": item.get("intent_matches", ""),
+            "product_fit_status": item.get("product_fit_status", "candidate"),
             "source": item.get("source", ""), "first_seen": existing.get("first_seen", now),
             "last_seen": now, "status": existing.get("status", "new"),
             "next_action": existing.get("next_action", "Review source and decide whether a relevant reply is appropriate.")
         }
     (DATA / "lead_crm.json").write_text(json.dumps(crm, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     with (OUT / "action_queue.csv").open("w", newline="", encoding="utf-8-sig") as f:
-        action_fields = ["priority", "lead_id", "title", "source_url", "product_name", "product_url", "evidence", "recommended_action", "contact_channel", "source_date", "budget", "approval_required"]
+        action_fields = ["priority", "lead_id", "title", "source_url", "product_name", "product_url", "evidence", "recommended_action", "contact_channel", "source_date", "budget", "product_fit_status", "approval_required"]
         writer = csv.DictWriter(f, fieldnames=action_fields)
         writer.writeheader()
         for item in ranked:
@@ -63,6 +64,7 @@ def run():
                 "contact_channel": item.get("contact_channel", "Original public platform; no public business email verified"),
                 "source_date": item.get("published", ""),
                 "budget": item.get("budget", ""),
+                "product_fit_status": item.get("product_fit_status", "candidate"),
                 "approval_required": "YES"
             })
     with (OUT / "opportunities.csv").open("w", newline="", encoding="utf-8-sig") as f:
@@ -86,7 +88,9 @@ def run():
         for p in products:
             writer.writerow({"product_id": p["id"], "product_name": p["name"], "original_url": p["url"], "tracked_url": tracked_url(p["url"], p["id"])})
     summary = {
-        "public_items_collected": len(raw), "market_news_items": len(market_news), "community_items": len(community_items), "qualified_opportunities": len(ranked),
+        "public_items_collected": len(raw), "market_news_items": len(market_news), "community_items": len(community_items), "buyer_intent_signals": len(ranked),
+        "qualified_opportunities": sum(1 for x in ranked if x.get("product_fit_status") == "verified_match"),
+        "manual_fit_reviews": sum(1 for x in ranked if x.get("product_fit_status") == "needs_manual_verification"),
         "new_crm_records": new_count, "total_crm_records": len(crm["leads"]),
         "high_intent_requests": sum(1 for x in ranked if x["score"] >= 8 and x.get("intent_matches")),
         "feed_errors": errors, "feed_error_count": len(errors), "automated_sending": False,
