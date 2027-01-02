@@ -1,0 +1,14 @@
+{
+  "provider": "gmail",
+  "mode": "draft_only",
+  "approval_required": true,
+  "send_automatically": false,
+  "create_gmail_drafts": true,
+  "allowed_channels": ["gmail"],
+  "require_verified_public_business_email": true,
+  "block_unverified_recipients": true,
+  "block_duplicate_outreach": true,
+  "respect_opt_outs": true,
+  "bulk_sending": false,
+  "default_language": "en"
+}
