@@ -53,10 +53,18 @@ jobs:
           $experts = Join-Path $env:MTDATA "MQL5\Experts\TradeVault"
           New-Item -ItemType Directory -Force -Path $experts | Out-Null
           $src = Get-Content "experts\TradeVault_Smart_Manager_Pro.mq5" -Raw
-          $src = $src.Replace("   UpdatePanel();`r`n   return(INIT_SUCCEEDED);", "   UpdatePanel();`r`n   EventSetTimer(12);`r`n   return(INIT_SUCCEEDED);")
-          $src = $src.Replace("void OnDeinit(const int reason)`r`n{`r`n   ObjectDelete(0, PANEL_NAME);", "void OnDeinit(const int reason)`r`n{`r`n   EventKillTimer();`r`n   ObjectDelete(0, PANEL_NAME);")
-          if ($src -notmatch "void OnInit\(") { throw "Expected OnInit handler was not found in the source." }
-          if ($src -notmatch "void OnDeinit\(") { throw "Expected OnDeinit handler was not found in the source." }
+          if ($src -notmatch "EventSetTimer\\(12\\)") {
+            $initPattern = '(?m)^[ \\t]*UpdatePanel\\(\\);\\r?\\n[ \\t]*return\\(INIT_SUCCEEDED\\);'
+            if (-not [regex]::IsMatch($src, $initPattern)) { throw "Could not safely add the screenshot timer to OnInit." }
+            $src = [regex]::Replace($src, $initPattern, "   UpdatePanel();`r`n   EventSetTimer(12);`r`n   return(INIT_SUCCEEDED);", 1)
+          }
+          if ($src -notmatch "EventKillTimer\\(\\)") {
+            $deinitPattern = '(?m)^void OnDeinit\\(const int reason\\)\\r?\\n\\{\\r?\\n[ \\t]*ObjectDelete\\(0, PANEL_NAME\\);'
+            if (-not [regex]::IsMatch($src, $deinitPattern)) { throw "Could not safely add timer cleanup to OnDeinit." }
+            $src = [regex]::Replace($src, $deinitPattern, "void OnDeinit(const int reason)`r`n{`r`n   EventKillTimer();`r`n   ObjectDelete(0, PANEL_NAME);", 1)
+          }
+          if ($src -notmatch "void OnInit\\(") { throw "Expected OnInit handler was not found in the source." }
+          if ($src -notmatch "void OnDeinit\\(") { throw "Expected OnDeinit handler was not found in the source." }
           $src += "`r`nvoid OnTimer()`r`n{`r`n   ChartRedraw(0);`r`n   ChartScreenShot(0, `"TradeVault_Smart_Manager_Pro.png`", 1920, 1080, ALIGN_RIGHT);`r`n   EventKillTimer();`r`n}`r`n"
           $mq5 = Join-Path $experts "TradeVault_Smart_Manager_Pro.mq5"
           Set-Content -Path $mq5 -Value $src -Encoding utf8
