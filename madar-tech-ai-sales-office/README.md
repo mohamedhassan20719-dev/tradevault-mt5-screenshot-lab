@@ -33,7 +33,7 @@ repository and Actions are enabled.
 
 
 ## Research engine update
-The discovery layer now combines configured public RSS feeds with date-sorted public Hacker News comments through the Algolia HN Search API. Each returned item links to its original public discussion. A keyword match is only a signal; the dashboard keeps human review mandatory.
+The discovery layer now combines configured public RSS feeds with date-sorted public Hacker News comments through the Algolia HN Search API, and public paid MQL5 freelance listings. MQL5 requests are matched conservatively: custom-development jobs are not treated as buyers for an existing product. Each returned item links to its original public discussion. A keyword match is only a signal; the dashboard keeps human review mandatory.
 
 ## Open-source design references
 See `UPSTREAMS.md` for the open-source projects reviewed and the specific patterns adopted. Their full applications are not copied or deployed as nested services: several require paid providers, OAuth credentials, databases, or always-on servers that are not available in this free GitHub Actions setup.
