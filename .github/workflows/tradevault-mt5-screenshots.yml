@@ -27,8 +27,8 @@ jobs:
           Invoke-WebRequest "https://download.mql5.com/cdn/web/metaquotes.software.corp/mt5/mt5setup.exe" -OutFile $installer
           $setup = Start-Process -FilePath $installer -ArgumentList "/auto" -PassThru
           if (-not $setup.WaitForExit(240000)) {
-            $partialTerminal = Get-ChildItem "C:\\Program Files","C:\\Program Files (x86)" -Filter terminal64.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-            $partialEditor = Get-ChildItem "C:\\Program Files","C:\\Program Files (x86)" -Filter MetaEditor64.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+            $partialTerminal = Get-ChildItem "C:\Program Files","C:\Program Files (x86)" -Filter terminal64.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+            $partialEditor = Get-ChildItem "C:\Program Files","C:\Program Files (x86)" -Filter MetaEditor64.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
             if (-not $partialTerminal -or -not $partialEditor) {
               Stop-Process -Id $setup.Id -Force -ErrorAction SilentlyContinue
               throw "MetaTrader installer timed out before both terminal64.exe and MetaEditor64.exe were installed."
