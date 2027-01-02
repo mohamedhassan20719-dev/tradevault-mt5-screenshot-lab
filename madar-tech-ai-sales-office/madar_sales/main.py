@@ -96,7 +96,7 @@ def run():
             "product_count": len(mql5_catalog),
             "products": mql5_catalog,
             "error": catalog_error
-        }, ensure_ascii=False, indent=2) + "\\n",
+        }, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8"
     )
     (OUT / "weekly_content_calendar.md").write_text(make_content_calendar(products), encoding="utf-8")
