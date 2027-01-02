@@ -60,7 +60,7 @@ def score_item(item, products):
         keyword_hits = [k for k in product["keywords"] if k.lower() in text]
         if not keyword_hits:
             continue
-        if product["id"] == "mql5-product-223046":
+        if product["id"].startswith("mql5-"):
             wants_existing = any(term in text for term in EXISTING_PRODUCT_TERMS)
             wants_purchase = any(term in text for term in PURCHASE_EXISTING_SIGNALS)
             asks_custom_build = any(term in text for term in CUSTOM_BUILD_TERMS)
