@@ -84,11 +84,18 @@ jobs:
           $ex5 = Join-Path $experts "TradeVault_Smart_Manager_Pro.ex5"
           $compileLog = "${mq5}.log"
           Remove-Item $ex5,$compileLog -Force -ErrorAction SilentlyContinue
+          $compileStarted = Get-Date
           Start-Process -FilePath $editor -ArgumentList "/compile:`"$mq5`"", "/log" -Wait
-          if (-not (Test-Path $compileLog)) {
-            Get-ChildItem $env:MTROOT -Filter "*.log" -Recurse -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName -Tail 60 }
-            throw "MetaEditor did not produce the expected compile log: $compileLog"
+          $logFile = Get-Item $compileLog -ErrorAction SilentlyContinue
+          if (-not $logFile) {
+            $logFile = Get-ChildItem @($env:MTDATA,$env:MTROOT) -Filter "*.log" -Recurse -File -ErrorAction SilentlyContinue |
+              Where-Object { $_.LastWriteTime -ge $compileStarted } |
+              Sort-Object LastWriteTime -Descending |
+              Where-Object { (Get-Content $_.FullName -Raw -ErrorAction SilentlyContinue) -match "Result:" } |
+              Select-Object -First 1
           }
+          if (-not $logFile) { throw "MetaEditor did not produce a verifiable compile log." }
+          $compileLog = $logFile.FullName
           $logText = Get-Content $compileLog -Raw
           Write-Host $logText
           if ($logText -match "Result:\s*(\d+)\s+errors") {
