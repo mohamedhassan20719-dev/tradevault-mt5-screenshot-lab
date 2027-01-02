@@ -4,11 +4,8 @@
 //| This EA manages existing positions; it does not open trades.      |
 //+------------------------------------------------------------------+
 #property strict
-#property version   "1.00"
+#property version   "1.01"
 #property description "TradeVault Smart Manager Pro: break-even manager and risk lot calculator."
-
-#include <Trade/Trade.mqh>
-CTrade trade;
 
 input double InpRiskPercent          = 1.0;   // Risk % used by the lot-size calculator
 input int    InpStopLossPoints       = 300;   // Assumed stop distance for lot calculation (points)
@@ -18,7 +15,7 @@ input long   InpMagicNumber          = 0;     // 0 = manage all magic numbers
 input bool   InpManageManualTrades   = true;  // Include manual trades (magic 0)
 input bool   InpManageCurrentSymbol  = true;  // Only manage chart symbol
 input bool   InpShowPanel            = true;  // Show information panel
-input int    InpSlippagePoints       = 20;    // Maximum deviation in points
+input int    InpSlippagePoints       = 20;    // Retained for configuration compatibility
 
 string PANEL_NAME = "TVSM_PANEL";
 
@@ -27,14 +24,20 @@ double NormalizeVolumeToStep(const string symbol, double volume)
    double vmin = SymbolInfoDouble(symbol, SYMBOL_VOLUME_MIN);
    double vmax = SymbolInfoDouble(symbol, SYMBOL_VOLUME_MAX);
    double step = SymbolInfoDouble(symbol, SYMBOL_VOLUME_STEP);
-   if(step <= 0.0) return 0.0;
+   if(step <= 0.0 || vmin <= 0.0 || vmax < vmin) return 0.0;
+   if(volume < vmin) return 0.0;
 
-   volume = MathMax(vmin, MathMin(vmax, volume));
-   volume = MathFloor(volume / step) * step;
+   volume = MathMin(vmax, volume);
+   volume = MathFloor((volume + 1e-12) / step) * step;
+   if(volume < vmin) return 0.0;
 
-   int digits = 2;
-   if(step < 0.01) digits = 3;
-   if(step < 0.001) digits = 4;
+   int digits = 0;
+   double scaled = step;
+   while(digits < 8 && MathAbs(scaled - MathRound(scaled)) > 1e-8)
+   {
+      scaled *= 10.0;
+      digits++;
+   }
    return NormalizeDouble(volume, digits);
 }
 
@@ -62,13 +65,54 @@ double CalculateSuggestedLot(const string symbol)
 bool IsPositionInScope(const string symbol, const long magic)
 {
    if(InpManageCurrentSymbol && symbol != _Symbol) return false;
+   if(InpMagicNumber != 0) return (magic == InpMagicNumber);
+   if(!InpManageManualTrades && magic == 0) return false;
+   return true;
+}
 
-   if(InpMagicNumber != 0)
-      return (magic == InpMagicNumber);
+bool ModifyPositionSLTP(const ulong ticket, const string symbol, const double sl, const double tp)
+{
+   MqlTradeRequest request = {};
+   MqlTradeCheckResult check = {};
+   MqlTradeResult result = {};
 
-   if(!InpManageManualTrades && magic == 0)
+   request.action = TRADE_ACTION_SLTP;
+   request.position = ticket;
+   request.symbol = symbol;
+   request.sl = sl;
+   request.tp = tp;
+   request.deviation = (ulong)MathMax(0, InpSlippagePoints);
+
+   // Respect broker stop/freeze levels before submitting a modification.
+   double point = SymbolInfoDouble(symbol, SYMBOL_POINT);
+   double bid = SymbolInfoDouble(symbol, SYMBOL_BID);
+   double ask = SymbolInfoDouble(symbol, SYMBOL_ASK);
+   long stops = SymbolInfoInteger(symbol, SYMBOL_TRADE_STOPS_LEVEL);
+   long freeze = SymbolInfoInteger(symbol, SYMBOL_TRADE_FREEZE_LEVEL);
+   double min_distance = (double)MathMax(stops, freeze) * point;
+   ENUM_POSITION_TYPE type = (ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE);
+   if(point <= 0.0) return false;
+   if(type == POSITION_TYPE_BUY && sl > 0.0 && sl > bid - min_distance) return false;
+   if(type == POSITION_TYPE_SELL && sl > 0.0 && sl < ask + min_distance) return false;
+
+   if(!OrderCheck(request, check))
+   {
+      PrintFormat("TradeVault: OrderCheck failed for position %I64u, retcode=%u, comment=%s",
+                  ticket, check.retcode, check.comment);
       return false;
-
+   }
+   if(!OrderSend(request, result))
+   {
+      PrintFormat("TradeVault: OrderSend failed for position %I64u, error=%d",
+                  ticket, GetLastError());
+      return false;
+   }
+   if(result.retcode != TRADE_RETCODE_DONE && result.retcode != TRADE_RETCODE_NO_CHANGES)
+   {
+      PrintFormat("TradeVault: position modification rejected for %I64u, retcode=%u, comment=%s",
+                  ticket, result.retcode, result.comment);
+      return false;
+   }
    return true;
 }
 
@@ -102,14 +146,14 @@ void ManageBreakEven()
          if(bid - open_price < trigger) continue;
          double new_sl = NormalizeDouble(open_price + offset, digits);
          if(current_sl == 0.0 || current_sl < new_sl)
-            trade.PositionModify(ticket, new_sl, current_tp);
+            ModifyPositionSLTP(ticket, symbol, new_sl, current_tp);
       }
       else if(type == POSITION_TYPE_SELL)
       {
          if(open_price - ask < trigger) continue;
          double new_sl = NormalizeDouble(open_price - offset, digits);
          if(current_sl == 0.0 || current_sl > new_sl)
-            trade.PositionModify(ticket, new_sl, current_tp);
+            ModifyPositionSLTP(ticket, symbol, new_sl, current_tp);
       }
    }
 }
@@ -143,7 +187,6 @@ void UpdatePanel()
 
 int OnInit()
 {
-   trade.SetDeviationInPoints(InpSlippagePoints);
    UpdatePanel();
    return(INIT_SUCCEEDED);
 }
