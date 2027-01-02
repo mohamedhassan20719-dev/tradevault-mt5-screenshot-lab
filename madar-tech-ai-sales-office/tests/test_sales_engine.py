@@ -108,5 +108,47 @@ class SalesEngineTests(unittest.TestCase):
         self.assertNotIn("fake script text", description)
         self.assertNotIn("Navigation footer", description)
 
+    def test_mql5_seller_post_is_not_a_buyer_lead(self):
+        from madar_sales.scoring import score_item
+        product = {"id":"mql5-product-223046","name":"EA","url":"https://example.com","keywords":["MT5","Expert Advisor","trading robot"]}
+        item = {
+            "title": "Looking for a Developer & Sales Partner to Commercialize a Proprietary XAUUSD Trading EA for MT5",
+            "summary": "I have developed my own strategy and am interested in purchasing my existing trading strategy.",
+            "source_type": "marketplace_request"
+        }
+        self.assertIsNone(score_item(item, [product]))
+
+    def test_mql5_full_source_code_requirement_is_not_matched(self):
+        from madar_sales.scoring import score_item
+        product = {"id":"mql5-product-223046","name":"EA","url":"https://example.com","keywords":["MT5","Expert Advisor","trading robot"]}
+        item = {
+            "title": "Looking to purchase an existing MT5 EA with complete MQ5 source code",
+            "summary": "I want to purchase an existing Expert Advisor with full MQ5 source code.",
+            "source_type": "marketplace_request"
+        }
+        self.assertIsNone(score_item(item, [product]))
+
+    def test_custom_upgrade_of_existing_ea_is_not_product_purchase_intent(self):
+        from madar_sales.scoring import score_item
+        product = {"id":"mql5-product-223046","name":"EA","url":"https://example.com","keywords":["MT5","Expert Advisor","trading robot"]}
+        item = {
+            "title": "Upgrade of existing MT5 multi-asset trend EA",
+            "summary": "I want to upgrade my existing MT5 Expert Advisor.",
+            "source_type": "marketplace_request"
+        }
+        self.assertIsNone(score_item(item, [product]))
+
+    def test_ready_made_purchase_signal_is_kept_as_unverified_fit(self):
+        from madar_sales.scoring import score_item
+        product = {"id":"mql5-product-223046","name":"EA","url":"https://example.com","keywords":["MT5","Expert Advisor","trading robot"]}
+        item = {
+            "title": "Gold order-flow EA — custom build or ready-made welcome",
+            "summary": "If you already have a working EA, I am open to buying or licensing it.",
+            "source_type": "marketplace_request"
+        }
+        result = score_item(item, [product])
+        self.assertIsNotNone(result)
+        self.assertEqual(result["product_fit_status"], "needs_manual_verification")
+
 if __name__ == "__main__":
     unittest.main()
