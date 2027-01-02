@@ -44,18 +44,7 @@ jobs:
           if (-not $dataTerminal) { throw "Could not locate MetaTrader's active hashed data directory under $dataRoot." }
           "MTDATA=$($dataTerminal.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
 
-          $includeSrc = Join-Path $mtroot "MQL5\Include"
-          $includeDst = Join-Path $dataTerminal.FullName "MQL5\Include"
-          if (-not (Test-Path (Join-Path $includeSrc "Trade\Trade.mqh"))) {
-            throw "The installed MetaTrader distribution does not contain MQL5\Include\Trade\Trade.mqh."
-          }
-          New-Item -ItemType Directory -Force -Path $includeDst | Out-Null
-          Copy-Item (Join-Path $includeSrc "*") $includeDst -Recurse -Force
-          if (-not (Test-Path (Join-Path $includeDst "Trade\Trade.mqh"))) {
-            throw "Failed to stage Trade.mqh into the active terminal data directory."
-          }
-          "MT5 data directory: $($dataTerminal.FullName)"
-          "Trade include staged: $true"
+          "MT5 data directory initialized: $($dataTerminal.FullName)"
 
       - name: Compile Expert Advisor and screenshot-enabled build
         shell: pwsh
