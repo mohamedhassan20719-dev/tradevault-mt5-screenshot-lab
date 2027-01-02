@@ -2,14 +2,14 @@ import csv, json, hashlib
 from datetime import datetime, timezone
 from pathlib import Path
 from .scout import discover, load_json
-from .scoring import rank
+from .scoring import rank, BUYING_SIGNALS
 from .writer import make_draft, make_report, make_content_calendar, tracked_url
 from .dashboard import build_dashboard
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "output"
 DATA = ROOT / "data"
-FIELDS = ["score","signal_quality","title","summary","source","source_type","published","url","product_name","product_url","keyword_matches","intent_matches","negative_matches","lead_status"]
+FIELDS = ["score","signal_quality","title","summary","source","source_type","published","url","product_name","product_url","keyword_matches","intent_matches","negative_matches","lead_status","evidence_type","contact_channel"]
 
 def load_crm():
     path = DATA / "lead_crm.json"
@@ -29,7 +29,7 @@ def run():
     ranked = rank(community_items)
     crm = load_crm()
     # Remove older news-only records: they are not buyer prospects.
-    valid_intent = ("looking for", "need", "recommend", "best tool", "alternative to", "hire", "purchase", "buy", "anyone using", "where can i get", "can someone build", "suggest a", "which ea", "mt5 robot", "trading bot")
+    valid_intent = tuple(BUYING_SIGNALS)
     crm["leads"] = {k: v for k, v in crm["leads"].items() if any(term in str(v.get("evidence", "")).lower() for term in valid_intent)}
     now = datetime.now(timezone.utc).isoformat()
     new_count = 0
