@@ -42,6 +42,7 @@ jobs:
             Sort-Object LastWriteTime -Descending |
             Select-Object -First 1
           if (-not $dataTerminal) { throw "Could not locate MetaTrader's active hashed data directory under $dataRoot." }
+          "MTDATA=$($dataTerminal.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
 
           $includeSrc = Join-Path $mtroot "MQL5\Include"
           $includeDst = Join-Path $dataTerminal.FullName "MQL5\Include"
@@ -60,7 +61,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $experts = Join-Path $env:MTROOT "MQL5\Experts\TradeVault"
+          $experts = Join-Path $env:MTDATA "MQL5\Experts\TradeVault"
           New-Item -ItemType Directory -Force -Path $experts | Out-Null
           $src = Get-Content "experts\TradeVault_Smart_Manager_Pro.mq5" -Raw
           $src = $src.Replace("   UpdatePanel();`r`n   return(INIT_SUCCEEDED);", "   UpdatePanel();`r`n   EventSetTimer(12);`r`n   return(INIT_SUCCEEDED);")
@@ -106,7 +107,7 @@ jobs:
           $launchArgs = @("/config:$env:TEMP\tradevault-startup.ini")
           $p = Start-Process -FilePath $env:TERMINAL -ArgumentList $launchArgs -PassThru
           Start-Sleep -Seconds 55
-          $files = Join-Path $env:MTROOT "MQL5\Files"
+          $files = Join-Path $env:MTDATA "MQL5\Files"
           $shot = Join-Path $files "TradeVault_Smart_Manager_Pro.png"
           if (-not (Test-Path $shot)) {
             $dataRoot = Join-Path $env:APPDATA "MetaQuotes\Terminal"
