@@ -62,7 +62,9 @@ def make_report(items, errors):
     lines = [
         "# Madar Tech — Daily Sales Intelligence",
         f"Generated: {now}", "",
-        f"- Qualified public signals: {len(items)}",
+        f"- Public buying-intent signals: {len(items)}",
+        f"- Verified product-fit matches: {sum(1 for x in items if x.get('product_fit_status') == 'verified_match')}",
+        f"- Requests awaiting product-fit verification: {sum(1 for x in items if x.get('product_fit_status') == 'needs_manual_verification')}",
         f"- Explicit paid marketplace requests reviewed: {marketplace}",
         f"- High-intent requests needing manual review: {high}",
         f"- Feed errors: {len(errors)}", "",
