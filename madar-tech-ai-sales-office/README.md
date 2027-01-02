@@ -53,7 +53,7 @@ See [GMAIL_REVIEW_WORKFLOW.md](GMAIL_REVIEW_WORKFLOW.md).
 
 ## Current product destinations
 - Payhip AI prompt library: https://payhip.com/b/rpYKf
-- MQL5 product configured in CRM: https://www.mql5.com/en/market/product/223046
+- MQL5 seller catalog (canonical source for all seller products): https://www.mql5.com/en/users/mohamed20719/seller
 
 ## Research engine
 The discovery layer combines configured public RSS feeds, date-sorted public
