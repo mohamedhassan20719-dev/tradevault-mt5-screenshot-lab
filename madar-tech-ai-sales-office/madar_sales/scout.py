@@ -80,6 +80,7 @@ def fetch_hn_search(search):
     return items
 
 class _Mql5PageParser(HTMLParser):
+    SKIP_TAGS = {"script", "style", "noscript", "svg"}
     def __init__(self):
         super().__init__()
         self.links = {}
@@ -88,11 +89,17 @@ class _Mql5PageParser(HTMLParser):
         self.time_values = []
         self._capture = None
         self._in_h1 = False
+        self._skip_depth = 0
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
+        if tag in self.SKIP_TAGS:
+            self._skip_depth += 1
+            return
+        if self._skip_depth:
+            return
         if tag == "a":
             href = attrs.get("href", "")
-            match = re.search(r"^/en/job/(\d+)(?:$|[/?#])", href)
+            match = re.search(r"^/en/job/(\\d+)(?:$|[/?#])", href)
             if match:
                 self._capture = (match.group(1), href, [])
         if tag == "h1":
@@ -100,6 +107,10 @@ class _Mql5PageParser(HTMLParser):
         if tag == "time" and attrs.get("datetime"):
             self.time_values.append(attrs["datetime"])
     def handle_endtag(self, tag):
+        if self._skip_depth:
+            if tag in self.SKIP_TAGS:
+                self._skip_depth -= 1
+            return
         if tag == "a" and self._capture:
             job_id, href, words = self._capture
             self.links[job_id] = (href, clean_html(" ".join(words)))
@@ -107,6 +118,8 @@ class _Mql5PageParser(HTMLParser):
         if tag == "h1":
             self._in_h1 = False
     def handle_data(self, data):
+        if self._skip_depth:
+            return
         value = data.strip()
         if value:
             self.text.append(value)
@@ -114,6 +127,22 @@ class _Mql5PageParser(HTMLParser):
                 self._capture[2].append(value)
             if self._in_h1:
                 self.title.append(value)
+
+def extract_mql5_description(parts):
+    values = [clean_html(str(part)) for part in parts if clean_html(str(part))]
+    lowered = [value.lower() for value in values]
+    start = -1
+    for marker in ("specification", "description"):
+        if marker in lowered:
+            start = lowered.index(marker) + 1
+            break
+    if start < 0:
+        return ""
+    end = len(values)
+    for marker in ("responded", "project information", "similar orders", "rate the customer"):
+        if marker in lowered[start:]:
+            end = min(end, lowered.index(marker, start))
+    return clean_html(" ".join(values[start:end]))[:3500]
 
 def fetch_mql5_jobs(url, limit=12):
     listing = _Mql5PageParser()
@@ -125,14 +154,16 @@ def fetch_mql5_jobs(url, limit=12):
             page = _Mql5PageParser()
             page.feed(_request(job_url))
             title = clean_html(" ".join(page.title)) or link_title
-            body = clean_html(" ".join(page.text))
-            # Keep the exact public request and source date; do not invent a date if absent.
+            body = extract_mql5_description(page.text)
+            full_text = clean_html(" ".join(page.text))
             published = page.time_values[0] if page.time_values else ""
+            budget_match = re.search(r"Budget\\s+([0-9][0-9 .+\\-–]*\\s*USD)", full_text, re.IGNORECASE)
             if title and body:
                 items.append({
                     "source": "MQL5 public freelance job board",
-                    "title": title[:500], "summary": body[:3500],
+                    "title": title[:500], "summary": body,
                     "url": job_url, "published": published,
+                    "budget": budget_match.group(1).strip() if budget_match else "",
                     "source_type": "marketplace_request",
                     "evidence_type": "public_paid_job_listing",
                     "contact_channel": "MQL5 platform only"
