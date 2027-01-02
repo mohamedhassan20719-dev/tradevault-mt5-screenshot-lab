@@ -15,10 +15,13 @@
     ]
   },
   {
-    "id": "mql5-product-223046",
-    "name": "Madar Tech MT5 Trading Product",
-    "url": "https://www.mql5.com/en/market/product/223046",
-    "audience": "MetaTrader 5 traders and algorithmic trading developers",
+    "id": "mql5-seller-catalog",
+    "name": "Madar Tech MQL5 Seller Catalog",
+    "url": "https://www.mql5.com/en/users/mohamed20719/seller",
+    "catalog_url": "https://www.mql5.com/en/users/mohamed20719/seller",
+    "catalog_type": "seller_profile",
+    "catalog_discovery_enabled": true,
+    "audience": "MetaTrader 5 traders seeking ready-made Expert Advisors and trading utilities",
     "keywords": [
       "MetaTrader 5",
       "MT5",
@@ -28,10 +31,8 @@
       "forex automation",
       "trading system"
     ],
-    "source_code_status": "not verified",
-    "performance_evidence_status": "not verified",
-    "verified_instruments": [],
-    "verified_timeframes": [],
-    "verified_features": []
+    "product_matching_policy": "Discover individual product URLs and titles from the seller catalog; match buyer requirements to each product's verified listing details before outreach.",
+    "source_code_status": "not verified unless explicitly stated by the individual listing",
+    "performance_evidence_status": "not verified unless supported by independently verifiable evidence"
   }
 ]
