@@ -23,7 +23,7 @@ def _request(url, limit=2_000_000):
     request = urllib.request.Request(url, headers={
         "User-Agent": "Mozilla/5.0 (compatible; MadarTechSalesOffice/3.0; public research)"
     })
-    with urllib.request.urlopen(request, timeout=22) as response:
+    with urllib.request.urlopen(request, timeout=12) as response:
         return response.read(limit).decode("utf-8", errors="replace")
 
 def fetch_feed(feed):
@@ -115,7 +115,7 @@ class _Mql5PageParser(HTMLParser):
             if self._in_h1:
                 self.title.append(value)
 
-def fetch_mql5_jobs(url, limit=35):
+def fetch_mql5_jobs(url, limit=12):
     listing = _Mql5PageParser()
     listing.feed(_request(url))
     items = []
