@@ -1,0 +1,140 @@
+name: TradeVault MT5 Screenshot Build
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "experts/**"
+      - ".github/workflows/tradevault-mt5-screenshots.yml"
+
+permissions:
+  contents: read
+concurrency:
+  group: tradevault-mt5-screenshots-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mt5-screenshots:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install MetaTrader 5 and initialize the terminal data folder
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $installer = Join-Path $env:TEMP "mt5setup.exe"
+          Invoke-WebRequest "https://download.mql5.com/cdn/web/metaquotes.software.corp/mt5/mt5setup.exe" -OutFile $installer
+          $setup = Start-Process -FilePath $installer -ArgumentList "/auto" -PassThru
+          if (-not $setup.WaitForExit(240000)) {
+            $partialTerminal = Get-ChildItem "C:\\Program Files","C:\\Program Files (x86)" -Filter terminal64.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+            $partialEditor = Get-ChildItem "C:\\Program Files","C:\\Program Files (x86)" -Filter MetaEditor64.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+            if (-not $partialTerminal -or -not $partialEditor) {
+              Stop-Process -Id $setup.Id -Force -ErrorAction SilentlyContinue
+              throw "MetaTrader installer timed out before both terminal64.exe and MetaEditor64.exe were installed."
+            }
+            Stop-Process -Id $setup.Id -Force -ErrorAction SilentlyContinue
+          }
+          $terminal = Get-ChildItem "C:\Program Files","C:\Program Files (x86)" -Filter terminal64.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $terminal) { throw "MetaTrader 5 terminal was not installed." }
+
+          $mtroot = $terminal.Directory.FullName
+          "MTROOT=$mtroot" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "TERMINAL=$($terminal.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+          # A normal first launch creates the terminal's real hashed data directory.
+          $process = Start-Process -FilePath $terminal.FullName -ArgumentList "/skipupdate" -PassThru
+          Start-Sleep -Seconds 25
+          if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force }
+          Start-Sleep -Seconds 3
+
+          $dataRoot = Join-Path $env:APPDATA "MetaQuotes\Terminal"
+          $dataTerminal = Get-ChildItem $dataRoot -Directory -ErrorAction Stop |
+            Where-Object { $_.Name -match '^[A-Fa-f0-9]{32}$' } |
+            Sort-Object LastWriteTime -Descending |
+            Select-Object -First 1
+          if (-not $dataTerminal) { throw "Could not locate MetaTrader's active hashed data directory under $dataRoot." }
+          "MTDATA=$($dataTerminal.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+          "MT5 data directory initialized: $($dataTerminal.FullName)"
+
+      - name: Compile Expert Advisor and screenshot-enabled build
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $experts = Join-Path $env:MTDATA "MQL5\Experts\TradeVault"
+          New-Item -ItemType Directory -Force -Path $experts | Out-Null
+          $src = Get-Content "experts\TradeVault_Smart_Manager_Pro.mq5" -Raw
+          if ($src -notmatch "EventSetTimer\(12\)") {
+            $initPattern = '(?m)^[ \t]*UpdatePanel\(\);\r?\n[ \t]*return\(INIT_SUCCEEDED\);'
+            if (-not [regex]::IsMatch($src, $initPattern)) { throw "Could not safely add the screenshot timer to OnInit." }
+            $src = [regex]::Replace($src, $initPattern, "   UpdatePanel();`r`n   EventSetTimer(12);`r`n   return(INIT_SUCCEEDED);", 1)
+          }
+          if ($src -notmatch "EventKillTimer\(\)") {
+            $deinitPattern = '(?m)^void OnDeinit\(const int reason\)\r?\n\{\r?\n[ \t]*ObjectDelete\(0, PANEL_NAME\);'
+            if (-not [regex]::IsMatch($src, $deinitPattern)) { throw "Could not safely add timer cleanup to OnDeinit." }
+            $src = [regex]::Replace($src, $deinitPattern, "void OnDeinit(const int reason)`r`n{`r`n   EventKillTimer();`r`n   ObjectDelete(0, PANEL_NAME);", 1)
+          }
+          if ($src -notmatch "int OnInit\(") { throw "Expected OnInit handler was not found in the source." }
+          if ($src -notmatch "void OnDeinit\(") { throw "Expected OnDeinit handler was not found in the source." }
+          $src += "`r`nvoid OnTimer()`r`n{`r`n   ChartRedraw(0);`r`n   ChartScreenShot(0, `"TradeVault_Smart_Manager_Pro.png`", 1920, 1080, ALIGN_RIGHT);`r`n   EventKillTimer();`r`n}`r`n"
+          $mq5 = Join-Path $experts "TradeVault_Smart_Manager_Pro.mq5"
+          Set-Content -Path $mq5 -Value $src -Encoding utf8
+          $editor = Join-Path $env:MTROOT "MetaEditor64.exe"
+          $ex5 = Join-Path $experts "TradeVault_Smart_Manager_Pro.ex5"
+          $compileLog = "$mq5.log"
+          Remove-Item $ex5,$compileLog -Force -ErrorAction SilentlyContinue
+          Start-Process -FilePath $editor -ArgumentList "/compile:`"$mq5`"", "/log" -Wait
+          if (-not (Test-Path $compileLog)) {
+            Get-ChildItem $env:MTROOT -Filter "*.log" -Recurse -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName -Tail 60 }
+            throw "MetaEditor did not produce the expected compile log: $compileLog"
+          }
+          $logText = Get-Content $compileLog -Raw
+          Write-Host $logText
+          if ($logText -match "Result:\s*(\d+)\s+errors") {
+            if ([int]$Matches[1] -gt 0) { throw "MetaEditor reported compilation errors." }
+          } else {
+            throw "Could not verify the MetaEditor compilation result."
+          }
+          if (-not (Test-Path $ex5)) { throw "Compilation reported no errors but the expected EX5 file is missing." }
+          Copy-Item $ex5 "TradeVault_Smart_Manager_Pro.ex5" -Force
+
+      - name: Configure terminal
+        shell: pwsh
+        run: |
+          $cfg = @"
+          [StartUp]
+          Symbol=EURUSD
+          Period=M1
+          Expert=TradeVault\TradeVault_Smart_Manager_Pro
+          "@
+          Set-Content "$env:TEMP\tradevault-startup.ini" $cfg -Encoding ascii
+
+      - name: Launch MT5 and capture chart
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $launchArgs = @("/config:$env:TEMP\tradevault-startup.ini")
+          $p = Start-Process -FilePath $env:TERMINAL -ArgumentList $launchArgs -PassThru
+          Start-Sleep -Seconds 55
+          $files = Join-Path $env:MTDATA "MQL5\Files"
+          $shot = Join-Path $files "TradeVault_Smart_Manager_Pro.png"
+          if (-not (Test-Path $shot)) {
+            $dataRoot = Join-Path $env:APPDATA "MetaQuotes\Terminal"
+            $shot = Get-ChildItem $dataRoot -Filter "TradeVault_Smart_Manager_Pro.png" -Recurse -File -ErrorAction SilentlyContinue |
+              Select-Object -First 1 -ExpandProperty FullName
+          }
+          if (-not $shot -or -not (Test-Path $shot)) { throw "MT5 did not create the chart screenshot." }
+          Copy-Item $shot ".\TradeVault_Smart_Manager_Pro.png" -Force
+          if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+
+      - name: Upload screenshot and compiled EA
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tradevault-mt5-screenshots
+          path: |
+            TradeVault_Smart_Manager_Pro.png
+            TradeVault_Smart_Manager_Pro.ex5
+          if-no-files-found: error
+          retention-days: 30
