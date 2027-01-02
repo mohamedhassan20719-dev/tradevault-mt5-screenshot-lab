@@ -12,7 +12,7 @@ on:
       - ".github/workflows/madar-sales-office.yml"
   workflow_dispatch:
   schedule:
-    - cron: "15 6 * * *"
+    - cron: "15 */6 * * *"
 concurrency:
   group: madar-sales-office-v2-${{ github.ref }}
   cancel-in-progress: true
