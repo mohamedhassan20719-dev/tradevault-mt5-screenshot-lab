@@ -53,9 +53,10 @@
       "evidence": "need, buy",
       "source": "MQL5 public freelance job board",
       "first_seen": "2027-01-02T07:44:21.345152+00:00",
-      "last_seen": "2027-01-02T07:44:21.345152+00:00",
+      "last_seen": "2027-01-02T07:46:17.677363+00:00",
       "status": "new",
-      "next_action": "Review source and decide whether a relevant reply is appropriate."
+      "next_action": "Review source and decide whether a relevant reply is appropriate.",
+      "product_fit_status": "needs_manual_verification"
     },
     "0c3ed2d5572c12d6bd9b": {
       "id": "0c3ed2d5572c12d6bd9b",
@@ -95,7 +96,23 @@
       "evidence": "looking for, i am looking for, i want to, wanted",
       "source": "MQL5 public freelance job board",
       "first_seen": "2027-01-02T07:44:21.345152+00:00",
-      "last_seen": "2027-01-02T07:44:21.345152+00:00",
+      "last_seen": "2027-01-02T07:46:17.677363+00:00",
+      "status": "new",
+      "next_action": "Review source and decide whether a relevant reply is appropriate.",
+      "product_fit_status": "needs_manual_verification"
+    },
+    "58f0fc16da44f05ad1da": {
+      "id": "58f0fc16da44f05ad1da",
+      "title": "Serious Buyer Seeking a Proven XAUUSD Scalping EA for MT5 – Verified Live Performance Required",
+      "url": "https://www.mql5.com/en/job/253136",
+      "product_id": "mql5-product-223046",
+      "product_name": "Madar Tech MT5 Trading Product",
+      "score": 10,
+      "evidence": "recommend, purchase, buy",
+      "product_fit_status": "needs_manual_verification",
+      "source": "MQL5 public freelance job board",
+      "first_seen": "2027-01-02T07:46:17.677363+00:00",
+      "last_seen": "2027-01-02T07:46:17.677363+00:00",
       "status": "new",
       "next_action": "Review source and decide whether a relevant reply is appropriate."
     }
