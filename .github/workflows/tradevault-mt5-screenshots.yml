@@ -82,7 +82,7 @@ jobs:
           Set-Content -Path $mq5 -Value $src -Encoding utf8
           $editor = Join-Path $env:MTROOT "MetaEditor64.exe"
           $ex5 = Join-Path $experts "TradeVault_Smart_Manager_Pro.ex5"
-          $compileLog = "$mq5.log"
+          $compileLog = "${mq5}.log"
           Remove-Item $ex5,$compileLog -Force -ErrorAction SilentlyContinue
           Start-Process -FilePath $editor -ArgumentList "/compile:`"$mq5`"", "/log" -Wait
           if (-not (Test-Path $compileLog)) {
