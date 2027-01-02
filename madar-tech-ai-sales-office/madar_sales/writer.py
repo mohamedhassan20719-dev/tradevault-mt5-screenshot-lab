@@ -8,6 +8,23 @@ def tracked_url(url, product_id):
     return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment))
 
 def make_draft(item):
+    if item.get("source_type") == "marketplace_request":
+        published = item.get("published") or "Not exposed in the public listing"
+        return f"""### {item['title']}
+- Signal: explicit public paid marketplace request; not a verified buyer
+- Source: {item['url']}
+- Public listing date: {published}
+- Contact channel: {item.get('contact_channel', 'MQL5 platform only')}
+- Relevant product: {item['product_name']} — {item['product_url']}
+
+**Suggested MQL5 platform message (review product specifications before sending):**
+Hello, I came across your public request: “{item['title']}”.
+
+I have a listed MT5 product here: {item['product_url']}
+
+I don't want to claim it meets requirements that are not confirmed by its published specification. Please compare the instrument, timeframe, strategy, risk controls, and source-code requirements in your request with the product listing. If there is a clear match, I would be glad to answer questions through MQL5.
+
+"""
     return f"""### {item['title']}
 - Signal: {item['signal_quality']} (score {item['score']}/10; public signal, not a verified buyer)
 - Source: {item['url']}
@@ -39,21 +56,26 @@ def make_content_calendar(products):
 def make_report(items, errors):
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     high = sum(1 for x in items if x["score"] >= 8 and x.get("intent_matches"))
+    marketplace = sum(1 for x in items if x.get("source_type") == "marketplace_request")
     lines = [
         "# Madar Tech — Daily Sales Intelligence",
         f"Generated: {now}", "",
         f"- Qualified public signals: {len(items)}",
+        f"- Explicit paid marketplace requests reviewed: {marketplace}",
         f"- High-intent requests needing manual review: {high}",
         f"- Feed errors: {len(errors)}", "",
         "## Highest-priority opportunities"
     ]
-    for item in items[:20]:
+    for item in items[:30]:
+        published = item.get("published") or "Not exposed by source"
         lines += [
             f"- **{item['score']}/10 — {item['title']}**",
             f"  - Source: {item['url']}",
+            f"  - Source date: {published}",
             f"  - Evidence: {item.get('intent_matches') or 'keyword relevance only'}",
             f"  - Product: {item['product_name']} — {item['product_url']}",
-            "  - Status: new; verify context before engaging."
+            f"  - Contact channel: {item.get('contact_channel', 'Original public platform; no public business email verified')}",
+            "  - Status: new; verify fit and platform rules before engaging."
         ]
     if not items:
         lines.append("No relevant public signals were collected in this run.")
@@ -61,6 +83,7 @@ def make_report(items, errors):
         lines += ["", "## Source errors"] + [f"- {e}" for e in errors]
     lines += [
         "", "## Important",
-        "Public posts and keyword matches are not verified buyers. Do not send bulk or unsolicited messages. Engage only where relevant and permitted, respect community rules and opt-outs, and never promise trading profits."
+        "Public posts and keyword matches are not verified buyers. Do not send bulk or unsolicited messages. Engage only where relevant and permitted, respect community rules and opt-outs, and never promise trading profits.",
+        "The workflow prepares individualized drafts. It does not send email or platform messages; no public business email is invented or inferred."
     ]
     return "\n".join(lines) + "\n"
