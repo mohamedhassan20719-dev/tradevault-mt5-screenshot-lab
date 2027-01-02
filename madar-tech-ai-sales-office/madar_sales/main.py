@@ -98,7 +98,7 @@ def run():
     }
     (OUT / "run_summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     build_dashboard(summary, ranked, errors)
-    print(f"Collected {len(raw)} public items; qualified {len(ranked)}; added {new_count} new CRM records; {len(errors)} feed errors.")
+    print(f"Collected {len(raw)} public items; buyer-intent signals {len(ranked)}; verified product fits {summary['qualified_opportunities']}; added {new_count} CRM records; {len(errors)} feed errors.")
 
 if __name__ == "__main__":
     run()
