@@ -142,7 +142,7 @@ class SalesEngineTests(unittest.TestCase):
         from madar_sales.scoring import score_item
         product = {"id":"mql5-product-223046","name":"EA","url":"https://example.com","keywords":["MT5","Expert Advisor","trading robot"]}
         item = {
-            "title": "Gold order-flow EA — custom build or ready-made welcome",
+            "title": "Gold order-flow MT5 Expert Advisor — custom build or ready-made welcome",
             "summary": "If you already have a working EA, I am open to buying or licensing it.",
             "source_type": "marketplace_request"
         }
