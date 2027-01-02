@@ -37,3 +37,6 @@ The discovery layer now combines configured public RSS feeds with date-sorted pu
 
 ## Open-source design references
 See `UPSTREAMS.md` for the open-source projects reviewed and the specific patterns adopted. Their full applications are not copied or deployed as nested services: several require paid providers, OAuth credentials, databases, or always-on servers that are not available in this free GitHub Actions setup.
+
+## Gmail outreach policy
+The approved outreach configuration is in `config/outreach.json`: Gmail, draft-only, and user approval required for every message. Automatic and bulk sending are disabled. See [GMAIL_REVIEW_WORKFLOW.md](GMAIL_REVIEW_WORKFLOW.md) for activation requirements. The Gmail connector identity was not verifiable during setup, so Gmail draft creation is not active yet; no messages have been sent.
