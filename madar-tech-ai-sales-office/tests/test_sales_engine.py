@@ -44,5 +44,44 @@ class SalesEngineTests(unittest.TestCase):
         self.assertIn("Madar Product", result)
         self.assertNotIn("مادار", result)
 
+    def test_mql5_job_parser_keeps_public_listing_url(self):
+        from madar_sales.scout import _Mql5PageParser
+        parser = _Mql5PageParser()
+        parser.feed('<a href="/en/job/253490">Seeking an existing MT5 EA</a>')
+        self.assertIn("253490", parser.links)
+        self.assertEqual(parser.links["253490"][0], "/en/job/253490")
+
+    def test_existing_ea_request_matches_mql5_product(self):
+        from madar_sales.scoring import score_item
+        product = {
+            "id": "mql5-product-223046", "name": "Madar MT5 product",
+            "url": "https://example.com/ea",
+            "keywords": ["MT5", "Expert Advisor", "trading robot"]
+        }
+        item = {
+            "title": "Seeking an existing XAUUSD scalping EA for MT5",
+            "summary": "I am looking to purchase an existing fully developed Expert Advisor.",
+            "url": "https://www.mql5.com/en/job/123",
+            "source_type": "marketplace_request"
+        }
+        result = score_item(item, [product])
+        self.assertIsNotNone(result)
+        self.assertEqual(result["product_id"], "mql5-product-223046")
+
+    def test_custom_ea_development_request_is_not_existing_product_lead(self):
+        from madar_sales.scoring import score_item
+        product = {
+            "id": "mql5-product-223046", "name": "Madar MT5 product",
+            "url": "https://example.com/ea",
+            "keywords": ["MT5", "Expert Advisor", "trading robot"]
+        }
+        item = {
+            "title": "Need a developer to build a custom Expert Advisor for MT5",
+            "summary": "I want a developer to code a new custom trading robot.",
+            "url": "https://www.mql5.com/en/job/124",
+            "source_type": "marketplace_request"
+        }
+        self.assertIsNone(score_item(item, [product]))
+
 if __name__ == "__main__":
     unittest.main()
