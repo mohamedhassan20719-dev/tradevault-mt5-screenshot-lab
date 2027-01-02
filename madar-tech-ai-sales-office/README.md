@@ -21,6 +21,7 @@ Results are written to `output/`:
 - `opportunities.csv`
 - `drafts.md`
 - `daily_report.md`
+- `mql5_seller_catalog.json` — products discovered from the configured MQL5 seller profile, with direct product URLs.
 - `run_summary.json`
 
 ## GitHub Actions
