@@ -17,7 +17,7 @@ def load_json(path):
 
 def clean_html(value):
     value = re.sub(r"<[^>]+>", " ", value or "")
-    return re.sub(r"\\s+", " ", value).strip()
+    return re.sub(r"\s+", " ", value).strip()
 
 def _request(url, limit=2_000_000):
     request = urllib.request.Request(url, headers={
@@ -92,7 +92,7 @@ class _Mql5PageParser(HTMLParser):
         attrs = dict(attrs)
         if tag == "a":
             href = attrs.get("href", "")
-            match = re.search(r"^/en/job/(\\d+)(?:$|[/?#])", href)
+            match = re.search(r"^/en/job/(\d+)(?:$|[/?#])", href)
             if match:
                 self._capture = (match.group(1), href, [])
         if tag == "h1":
