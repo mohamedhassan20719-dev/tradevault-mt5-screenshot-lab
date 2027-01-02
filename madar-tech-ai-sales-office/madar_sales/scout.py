@@ -3,22 +3,31 @@ import re
 import urllib.request
 import urllib.parse
 from pathlib import Path
+from html.parser import HTMLParser
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
+MQL5_JOB_URLS = [
+    "https://www.mql5.com/en/job/expert?orderby=created&tab=new",
+    "https://www.mql5.com/en/job/other?orderby=created&tab=new",
+]
 
 def load_json(path):
     return json.loads((ROOT / path).read_text(encoding="utf-8"))
+
 def clean_html(value):
     value = re.sub(r"<[^>]+>", " ", value or "")
-    return re.sub(r"\s+", " ", value).strip()
+    return re.sub(r"\\s+", " ", value).strip()
+
+def _request(url, limit=2_000_000):
+    request = urllib.request.Request(url, headers={
+        "User-Agent": "Mozilla/5.0 (compatible; MadarTechSalesOffice/3.0; public research)"
+    })
+    with urllib.request.urlopen(request, timeout=22) as response:
+        return response.read(limit).decode("utf-8", errors="replace")
 
 def fetch_feed(feed):
-    request = urllib.request.Request(feed["url"], headers={
-        "User-Agent": "Mozilla/5.0 (compatible; MadarTechSalesOffice/2.0; +https://github.com/)"
-    })
-    with urllib.request.urlopen(request, timeout=18) as response:
-        raw = response.read(2_000_000)
+    raw = _request(feed["url"])
     xml_root = ET.fromstring(raw)
     entries = list(xml_root.findall(".//item"))[:50]
     entries += list(xml_root.findall(".//{http://www.w3.org/2005/Atom}entry"))[:50]
@@ -48,29 +57,89 @@ def fetch_feed(feed):
 
 def fetch_hn_search(search):
     params = urllib.parse.urlencode({
-        "query": search["query"], "tags": "comment", "hitsPerPage": 40
+        "query": search["query"], "tags": search.get("tags", "comment"),
+        "hitsPerPage": 100
     })
     url = "https://hn.algolia.com/api/v1/search_by_date?" + params
-    request = urllib.request.Request(url, headers={
-        "User-Agent": "MadarTechSalesOffice/2.0 (public research; https://github.com/)"
-    })
-    with urllib.request.urlopen(request, timeout=20) as response:
-        payload = json.loads(response.read(2_000_000).decode("utf-8"))
+    payload = json.loads(_request(url).encode("utf-8"))
     items = []
     for hit in payload.get("hits", []):
-        comment = clean_html(hit.get("comment_text", ""))
+        comment = clean_html(hit.get("comment_text", "") or hit.get("story_text", "") or hit.get("title", ""))
         object_id = str(hit.get("objectID", ""))
         if not comment or not object_id.isdigit():
             continue
+        is_story = hit.get("_tags") and "story" in hit.get("_tags", [])
         items.append({
-            "source": search["name"], "title": comment[:280],
+            "source": search["name"], "title": comment[:500],
             "summary": clean_html(hit.get("story_title", ""))[:500],
             "url": "https://news.ycombinator.com/item?id=" + object_id,
             "published": hit.get("created_at", ""),
-            "source_type": "community",
-            "author": hit.get("author", ""),
-            "evidence_type": "public_comment"
+            "source_type": "community", "author": hit.get("author", ""),
+            "evidence_type": "public_story" if is_story else "public_comment"
         })
+    return items
+
+class _Mql5PageParser(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.links = {}
+        self.text = []
+        self.title = []
+        self.time_values = []
+        self._capture = None
+        self._in_h1 = False
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "a":
+            href = attrs.get("href", "")
+            match = re.search(r"^/en/job/(\\d+)(?:$|[/?#])", href)
+            if match:
+                self._capture = (match.group(1), href, [])
+        if tag == "h1":
+            self._in_h1 = True
+        if tag == "time" and attrs.get("datetime"):
+            self.time_values.append(attrs["datetime"])
+    def handle_endtag(self, tag):
+        if tag == "a" and self._capture:
+            job_id, href, words = self._capture
+            self.links[job_id] = (href, clean_html(" ".join(words)))
+            self._capture = None
+        if tag == "h1":
+            self._in_h1 = False
+    def handle_data(self, data):
+        value = data.strip()
+        if value:
+            self.text.append(value)
+            if self._capture:
+                self._capture[2].append(value)
+            if self._in_h1:
+                self.title.append(value)
+
+def fetch_mql5_jobs(url, limit=35):
+    listing = _Mql5PageParser()
+    listing.feed(_request(url))
+    items = []
+    for job_id, (href, link_title) in list(listing.links.items())[:limit]:
+        job_url = "https://www.mql5.com" + href
+        try:
+            page = _Mql5PageParser()
+            page.feed(_request(job_url))
+            title = clean_html(" ".join(page.title)) or link_title
+            body = clean_html(" ".join(page.text))
+            # Keep the exact public request and source date; do not invent a date if absent.
+            published = page.time_values[0] if page.time_values else ""
+            if title and body:
+                items.append({
+                    "source": "MQL5 public freelance job board",
+                    "title": title[:500], "summary": body[:3500],
+                    "url": job_url, "published": published,
+                    "source_type": "marketplace_request",
+                    "evidence_type": "public_paid_job_listing",
+                    "contact_channel": "MQL5 platform only"
+                })
+        except Exception:
+            # One stale/deleted job must not abort the whole daily research run.
+            continue
     return items
 
 def discover():
@@ -87,6 +156,11 @@ def discover():
             items.extend(fetch_hn_search(search))
         except Exception as exc:
             errors.append("{}: {}: {}".format(search["name"], type(exc).__name__, exc))
+    for url in MQL5_JOB_URLS:
+        try:
+            items.extend(fetch_mql5_jobs(url))
+        except Exception as exc:
+            errors.append("MQL5 job board {}: {}: {}".format(url, type(exc).__name__, exc))
     unique = {}
     for item in items:
         unique[item["url"]] = item
