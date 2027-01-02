@@ -1,6 +1,22 @@
 [
-  {"name":"Hacker News comments — AI prompt buyers","query":"\"looking for\" AI prompt OR prompt library"},
-  {"name":"Hacker News comments — AI workflow needs","query":"need recommendation AI workflow OR automation tool"},
-  {"name":"Hacker News comments — MT5 automation","query":"MT5 Expert Advisor OR MetaTrader robot"},
-  {"name":"Hacker News comments — trading bot tools","query":"looking for trading bot OR algorithmic trading software"}
-]
+  {
+    "name": "Hacker News comments — explicit AI prompt requests",
+    "query": "\"looking for\" \"AI prompts\" OR \"prompt library\""
+  },
+  {
+    "name": "Hacker News comments — AI workflow recommendations",
+    "query": "\"need a recommendation\" AI workflow OR automation"
+  },
+  {
+    "name": "Hacker News comments — buying AI automation tools",
+    "query": "\"looking to buy\" AI tool OR automation"
+  },
+  {
+    "name": "Hacker News comments — existing MT5 robot requests",
+    "query": "\"looking for\" existing MT5 EA OR trading robot"
+  },
+  {
+    "name": "Hacker News comments — trading automation tool requests",
+    "query": "\"recommend\" \"trading bot\" OR \"MetaTrader 5\""
+  }
+]\n
