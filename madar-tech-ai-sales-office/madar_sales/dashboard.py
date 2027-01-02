@@ -22,7 +22,7 @@ def build_dashboard(summary, leads, errors):
             f'<td>{product}<small>{budget}</small><a href="{product_url}" target="_blank" rel="noopener">Product page</a></td>'
             f'<td>{fit}</td><td>Verify fit; contact only on the original platform if permitted.</td></tr>'
         )
-    body = "\\n".join(rows) or '<tr><td colspan="5">No relevant public buying-intent signals in this run.</td></tr>'
+    body = "\n".join(rows) or '<tr><td colspan="5">No relevant public buying-intent signals in this run.</td></tr>'
     error_rows = "".join(f"<li>{html.escape(str(e))}</li>" for e in errors) or "<li>None</li>"
     generated = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     page = f"""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Madar Tech Sales Dashboard</title><style>
