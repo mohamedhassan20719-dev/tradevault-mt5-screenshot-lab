@@ -26,7 +26,8 @@ Update status only with evidence. Never treat a keyword match as a verified buye
 
 ## Product-fit gates
 - Payhip prompt library: target people explicitly asking for a paid, ready-made AI prompt collection for a concrete workflow. Exclude free-only requests, generic discussion, prompt sellers, and unrelated custom-development jobs.
-- MQL5 EA: target people explicitly seeking an existing ready-made MT5 EA only when all stated requirements are supported by the live listing and evidence.
+- MQL5: use the seller profile `https://www.mql5.com/en/users/mohamed20719/seller` as the canonical catalog source. The scheduled research run discovers individual product links from that page and writes `output/mql5_seller_catalog.json`. Treat each discovered listing as a separate product; inspect its current specifications, pricing, delivery terms and buyer requirements before outreach.
+- Target people explicitly seeking an existing ready-made MT5 EA only when all stated requirements are supported by that specific live listing and evidence.
 - Hold MQL5 prospects requiring full MQ5 source code, unrestricted IP transfer, a guaranteed win rate, or independently verified live-account profitability unless those exact deliverables and evidence are available.
 - The MQL5 product currently configured as product 223046 has source-code and performance evidence marked not verified. Verify the listing and ownership before changing those fields.
 
