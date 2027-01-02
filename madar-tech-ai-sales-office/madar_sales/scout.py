@@ -144,7 +144,7 @@ def extract_mql5_description(parts):
             end = min(end, lowered.index(marker, start))
     return clean_html(" ".join(values[start:end]))[:3500]
 
-def fetch_mql5_jobs(url, limit=12):
+def fetch_mql5_jobs(url, limit=10):
     listing = _Mql5PageParser()
     listing.feed(_request(url))
     items = []
