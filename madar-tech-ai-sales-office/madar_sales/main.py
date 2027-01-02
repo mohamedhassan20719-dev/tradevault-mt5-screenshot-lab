@@ -49,7 +49,7 @@ def run():
         }
     (DATA / "lead_crm.json").write_text(json.dumps(crm, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     with (OUT / "action_queue.csv").open("w", newline="", encoding="utf-8-sig") as f:
-        action_fields = ["priority", "lead_id", "title", "source_url", "product_name", "product_url", "evidence", "recommended_action", "approval_required"]
+        action_fields = ["priority", "lead_id", "title", "source_url", "product_name", "product_url", "evidence", "recommended_action", "contact_channel", "source_date", "approval_required"]
         writer = csv.DictWriter(f, fieldnames=action_fields)
         writer.writeheader()
         for item in ranked:
@@ -59,7 +59,9 @@ def run():
                 "lead_id": lead_id, "title": item["title"], "source_url": item["url"],
                 "product_name": item["product_name"], "product_url": item["product_url"],
                 "evidence": item.get("intent_matches", ""),
-                "recommended_action": "Read the full public thread; reply only if directly relevant and allowed.",
+                "recommended_action": "Read the full public request; reply only if the product is a verified fit and the platform permits it.",
+                "contact_channel": item.get("contact_channel", "Original public platform; no public business email verified"),
+                "source_date": item.get("published", ""),
                 "approval_required": "YES"
             })
     with (OUT / "opportunities.csv").open("w", newline="", encoding="utf-8-sig") as f:
