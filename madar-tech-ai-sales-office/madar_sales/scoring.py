@@ -58,7 +58,7 @@ def score_item(item, products):
         "keyword_matches": ", ".join(keyword_hits),
         "intent_matches": ", ".join(buying_hits),
         "negative_matches": ", ".join(negative_hits),
-        "signal_quality": "high-intent public request" if score >= 8 else "possible buyer request — verify manually",
+        "signal_quality": ("high-intent public request — product fit unverified" if item.get("source_type") == "marketplace_request" and score >= 8 else ("high-intent public request" if score >= 8 else "possible buyer request — verify manually")),
         "lead_status": "new"
     }
 
