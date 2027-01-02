@@ -2,10 +2,13 @@ name: Madar Tech AI Sales Office
 on:
   push:
     paths:
-      - "madar-tech-ai-sales-office/**"
+      - "madar-tech-ai-sales-office/madar_sales/**"
       - "madar-tech-ai-sales-office/config/**"
       - "madar-tech-ai-sales-office/tests/**"
       - "madar-tech-ai-sales-office/requirements.txt"
+      - "madar-tech-ai-sales-office/README.md"
+      - "madar-tech-ai-sales-office/SALES_PLAYBOOK.md"
+      - "madar-tech-ai-sales-office/UPSTREAMS.md"
       - ".github/workflows/madar-sales-office.yml"
   workflow_dispatch:
   schedule:
