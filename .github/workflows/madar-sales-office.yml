@@ -2,7 +2,7 @@ name: Madar Tech AI Sales Office
 on:
   push:
     paths:
-      - "madar-tech-ai-sales-office/madar_sales/**"
+      - "madar-tech-ai-sales-office/**"
       - "madar-tech-ai-sales-office/config/**"
       - "madar-tech-ai-sales-office/tests/**"
       - "madar-tech-ai-sales-office/requirements.txt"
