@@ -8,6 +8,9 @@ on:
 
 permissions:
   contents: read
+concurrency:
+  group: tradevault-mt5-screenshots-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   mt5-screenshots:
