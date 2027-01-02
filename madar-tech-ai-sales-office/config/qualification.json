@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "language": "en",
+  "global": {
+    "require_explicit_buying_intent": true,
+    "require_recent_public_source": true,
+    "verify_source_is_still_open": true,
+    "never_infer_email_addresses": true,
+    "no_bulk_outreach": true,
+    "human_approval_required": true
+  },
+  "products": [
+    {
+      "id": "payhip-ai-prompts",
+      "url": "https://payhip.com/b/rpYKf",
+      "target_signals": [
+        "explicitly asks where to buy paid AI prompt packs or libraries",
+        "requests recommendations for a paid prompt collection for a stated business workflow",
+        "asks for a ready-made prompt library and indicates willingness to pay"
+      ],
+      "exclude_signals": [
+        "asks only for free prompts or free resources",
+        "general discussion of prompt engineering without buying intent",
+        "self-promotion, sellers, marketplace listings, jobs, or requests for custom development"
+      ],
+      "contact": "Use a publicly published business email only when the person or organization explicitly invites commercial contact; otherwise use the original public platform only if commercial replies are permitted."
+    },
+    {
+      "id": "mql5-product-223046",
+      "url": "https://www.mql5.com/en/market/product/223046",
+      "source_code_status": "not verified",
+      "performance_evidence_status": "not verified",
+      "verified_instruments": [],
+      "verified_timeframes": [],
+      "verified_features": [],
+      "target_signals": [
+        "explicitly seeks an existing ready-made MT5 Expert Advisor or trading robot",
+        "does not require capabilities absent from the verified product specification"
+      ],
+      "exclude_or_hold_signals": [
+        "requires full MQ5 source code or unrestricted source/IP transfer",
+        "requires verified live-account profitability, a specified win rate, or independent performance records not available for this product",
+        "requires specific symbols, timeframes, scalping frequency, broker compatibility, or risk controls not verified in the live product listing",
+        "seeks custom development, upgrades, optimization, partnership, investment, or acquisition of proprietary IP"
+      ],
+      "contact": "MQL5 platform only for MQL5 job-board leads; do not harvest profile emails."
+    }
+  ],
+  "gmail": {
+    "mode": "draft_only",
+    "create_drafts_only_after_recipient_verification": true,
+    "require_public_business_email_source_url": true,
+    "approval_required_before_every_send": true,
+    "automatic_sending": false,
+    "bulk_sending": false,
+    "duplicate_and_opt_out_checks": true
+  }
+}
