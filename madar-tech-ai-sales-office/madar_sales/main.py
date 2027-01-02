@@ -5,6 +5,7 @@ from .scout import discover, load_json
 from .scoring import rank, BUYING_SIGNALS
 from .writer import make_draft, make_report, make_content_calendar, tracked_url
 from .dashboard import build_dashboard
+from .catalog import discover_seller_catalog
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "output"
@@ -81,6 +82,23 @@ def run():
         writer.writeheader()
         writer.writerows({k: x.get(k, "") for k in ["title", "published", "source", "url"]} for x in market_news)
     products = load_json("config/products.json")
+    mql5_catalog = []
+    catalog_error = ""
+    try:
+        mql5_catalog = discover_seller_catalog()
+    except Exception as exc:
+        catalog_error = "{}: {}".format(type(exc).__name__, exc)
+        errors.append("MQL5 seller catalog: " + catalog_error)
+    (OUT / "mql5_seller_catalog.json").write_text(
+        json.dumps({
+            "seller_profile": "https://www.mql5.com/en/users/mohamed20719/seller",
+            "discovered_at": now,
+            "product_count": len(mql5_catalog),
+            "products": mql5_catalog,
+            "error": catalog_error
+        }, ensure_ascii=False, indent=2) + "\\n",
+        encoding="utf-8"
+    )
     (OUT / "weekly_content_calendar.md").write_text(make_content_calendar(products), encoding="utf-8")
     with (OUT / "tracked_product_links.csv").open("w", newline="", encoding="utf-8-sig") as f:
         writer = csv.DictWriter(f, fieldnames=["product_id", "product_name", "original_url", "tracked_url"])
@@ -93,12 +111,12 @@ def run():
         "manual_fit_reviews": sum(1 for x in ranked if x.get("product_fit_status") == "needs_manual_verification"),
         "new_crm_records": new_count, "total_crm_records": len(crm["leads"]),
         "high_intent_requests": sum(1 for x in ranked if x["score"] >= 8 and x.get("intent_matches")),
-        "feed_errors": errors, "feed_error_count": len(errors), "automated_sending": False,
+        "feed_errors": errors, "feed_error_count": len(errors), "mql5_catalog_products": len(mql5_catalog), "automated_sending": False,
         "generated_at": now
     }
     (OUT / "run_summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     build_dashboard(summary, ranked, errors)
-    print(f"Collected {len(raw)} public items; buyer-intent signals {len(ranked)}; verified product fits {summary['qualified_opportunities']}; added {new_count} CRM records; {len(errors)} feed errors.")
+    print(f"Collected {len(raw)} public items; buyer-intent signals {len(ranked)}; MQL5 seller products {len(mql5_catalog)}; verified product fits {summary['qualified_opportunities']}; added {new_count} CRM records; {len(errors)} feed errors.")
 
 if __name__ == "__main__":
     run()
