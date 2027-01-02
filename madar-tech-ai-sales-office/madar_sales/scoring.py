@@ -19,8 +19,32 @@ EXISTING_PRODUCT_TERMS = (
     "ready-made", "ready made", "purchase an existing",
     "buy an existing", "looking to purchase", "already developed",
     "fully developed", "existing mt5", "existing scalping ea",
+    "already have a working", "open to buying", "buying or licensing",
+    "existing strategy", "acquire existing", "acquire an existing",
+    "acquisition of existing", "existing fully functional",
+    "looking for one existing", "one existing mt5 trading strategy"
 )
-CUSTOM_BUILD_TERMS = ("build", "develop", "custom", "code", "programmer", "developer needed")
+PURCHASE_EXISTING_SIGNALS = (
+    "looking to purchase", "want to purchase", "purchase an existing",
+    "buy an existing", "open to buying", "buying or licensing",
+    "looking to acquire", "acquire existing", "acquire an existing",
+    "acquisition of existing", "looking for one existing",
+    "existing ea ready for immediate delivery"
+)
+SELLER_SIGNALS = (
+    "purchasing my existing", "purchasing my own", "my existing trading strategy",
+    "my own proprietary", "sales partner", "commercialize a proprietary",
+    "selling my ea", "selling my trading", "sell my ea", "i have developed my own"
+)
+SOURCE_CODE_REQUIREMENTS = (
+    "complete mq5 source code", "full mq5 source code",
+    "complete source code", "full source code",
+    "full commercial rights", "source code, intellectual property"
+)
+CUSTOM_BUILD_TERMS = (
+    "build", "develop", "custom", "code", "programmer",
+    "developer needed", "upgrade", "modify", "improve"
+)
 
 def score_item(item, products):
     if item.get("source_type") == "news":
@@ -38,11 +62,17 @@ def score_item(item, products):
             continue
         if product["id"] == "mql5-product-223046":
             wants_existing = any(term in text for term in EXISTING_PRODUCT_TERMS)
+            wants_purchase = any(term in text for term in PURCHASE_EXISTING_SIGNALS)
             asks_custom_build = any(term in text for term in CUSTOM_BUILD_TERMS)
-            if asks_custom_build and not wants_existing:
-                continue
-            if item.get("source_type") == "marketplace_request" and not wants_existing:
-                continue
+            is_selling_own_product = any(term in text for term in SELLER_SIGNALS)
+            requires_source = any(term in text for term in SOURCE_CODE_REQUIREMENTS)
+            if item.get("source_type") == "marketplace_request":
+                if is_selling_own_product or requires_source:
+                    continue
+                if not wants_existing or not wants_purchase:
+                    continue
+                if asks_custom_build and not wants_purchase:
+                    continue
         negative_hits = [k for k in NEGATIVE_SIGNALS if k in text]
         score = min(10, len(keyword_hits) * 2 + sum(BUYING_SIGNALS[k] for k in buying_hits))
         score = max(0, min(10, score + sum(NEGATIVE_SIGNALS[k] for k in negative_hits)))
@@ -59,6 +89,7 @@ def score_item(item, products):
         "intent_matches": ", ".join(buying_hits),
         "negative_matches": ", ".join(negative_hits),
         "signal_quality": ("high-intent public request — product fit unverified" if item.get("source_type") == "marketplace_request" and score >= 8 else ("high-intent public request" if score >= 8 else "possible buyer request — verify manually")),
+        "product_fit_status": "needs_manual_verification" if item.get("source_type") == "marketplace_request" else "candidate",
         "lead_status": "new"
     }
 
