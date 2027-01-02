@@ -99,7 +99,7 @@ class _Mql5PageParser(HTMLParser):
             return
         if tag == "a":
             href = attrs.get("href", "")
-            match = re.search(r"^/en/job/(\\d+)(?:$|[/?#])", href)
+            match = re.search(r"^/en/job/(\d+)(?:$|[/?#])", href)
             if match:
                 self._capture = (match.group(1), href, [])
         if tag == "h1":
@@ -157,7 +157,7 @@ def fetch_mql5_jobs(url, limit=12):
             body = extract_mql5_description(page.text)
             full_text = clean_html(" ".join(page.text))
             published = page.time_values[0] if page.time_values else ""
-            budget_match = re.search(r"Budget\\s+([0-9][0-9 .+\\-–]*\\s*USD)", full_text, re.IGNORECASE)
+            budget_match = re.search(r"Budget\s+([0-9][0-9 .+\-–]*\s*USD)", full_text, re.IGNORECASE)
             if title and body:
                 items.append({
                     "source": "MQL5 public freelance job board",
