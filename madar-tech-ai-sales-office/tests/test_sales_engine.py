@@ -88,6 +88,7 @@ class SalesEngineTests(unittest.TestCase):
         draft = make_draft({
             "source_type": "marketplace_request",
             "title": "Looking to purchase an existing MT5 EA",
+            "url": "https://www.mql5.com/en/job/253490",
             "published": "2027-01-02",
             "contact_channel": "MQL5 platform only",
             "product_name": "Madar MT5 product",
