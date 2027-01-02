@@ -88,6 +88,7 @@ jobs:
             throw "Could not verify the MetaEditor compilation result."
           }
           if (-not (Test-Path $ex5)) { throw "Compilation reported no errors but the expected EX5 file is missing." }
+          Copy-Item $ex5 ".\\TradeVault_Smart_Manager_Pro.ex5" -Force
 
       - name: Configure terminal
         shell: pwsh
@@ -125,6 +126,6 @@ jobs:
           name: tradevault-mt5-screenshots
           path: |
             TradeVault_Smart_Manager_Pro.png
-            "**/TradeVault_Smart_Manager_Pro.ex5"
+            TradeVault_Smart_Manager_Pro.ex5
           if-no-files-found: error
           retention-days: 30
