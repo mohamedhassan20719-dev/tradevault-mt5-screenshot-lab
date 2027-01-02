@@ -83,5 +83,20 @@ class SalesEngineTests(unittest.TestCase):
         }
         self.assertIsNone(score_item(item, [product]))
 
+    def test_marketplace_draft_uses_platform_channel_and_avoids_unverified_claims(self):
+        from madar_sales.writer import make_draft
+        draft = make_draft({
+            "source_type": "marketplace_request",
+            "title": "Looking to purchase an existing MT5 EA",
+            "published": "2027-01-02",
+            "contact_channel": "MQL5 platform only",
+            "product_name": "Madar MT5 product",
+            "product_url": "https://example.com/ea"
+        })
+        self.assertIn("MQL5 platform only", draft)
+        self.assertIn("not a verified buyer", draft)
+        self.assertIn("compare the instrument", draft)
+        self.assertNotIn("guaranteed", draft.lower())
+
 if __name__ == "__main__":
     unittest.main()
