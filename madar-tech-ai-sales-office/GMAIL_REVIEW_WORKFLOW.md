@@ -5,27 +5,27 @@
 - Mode: draft-only. Every message must be reviewed and explicitly approved by the user before sending.
 - Automatic sending and bulk sending are disabled.
 - Only verified, publicly published business contact addresses may be used. Never infer or invent an address.
-- Keep outreach individualized, relevant to the recipient's public business need, and compliant with applicable law and the destination platform's rules.
+- Keep outreach individualized, relevant to the recipient's public business need, and compliant with applicable law and destination-platform rules.
 - Check the CRM for previous contact and honor opt-outs.
+- MQL5 freelance-board prospects must be contacted through the original MQL5 platform, not by harvesting profile email addresses.
 
 ## Current integration status
-The repository's scheduled GitHub Actions workflow currently gathers public signals and produces reviewable drafts. It does not authenticate to Gmail or send email. The Gmail connector identity could not be verified during setup, so Gmail is not yet connected in this environment.
+- The Gmail connector is available in the current ChatGPT workspace and can list drafts. Madar-specific Gmail drafts were checked and none were present at the last check.
+- The GitHub Actions workflow does not authenticate to Gmail and does not create Gmail drafts. It collects public signals and generates reviewable research outputs only.
+- ChatGPT can create an individual Gmail draft after a prospect's public business email has been verified and the exact recipient, subject, and body are ready for user review.
+- No Gmail credentials, OAuth tokens, or passwords belong in this repository or workflow secrets for this review-first setup.
 
-## What is needed to activate Gmail draft creation
-1. Connect the user's Gmail account to ChatGPT and grant the Gmail permissions requested by the connector.
-2. Confirm the connected mailbox identity and its primary sending address.
-3. Use the Gmail connector to create drafts only. Do not call the send-message operation unless the user has reviewed that exact draft and explicitly approved sending it to the displayed recipient.
-4. Keep credentials out of this repository, source files, workflow logs, and chat messages.
-
-## Review checklist for every draft
-- Recipient address is verified and publicly published for business contact.
-- Recipient's public request and source URL are still available.
-- The offered product is relevant; no unverified product capability or performance claim is made.
-- The draft is personalized and not bulk/duplicated.
-- The user has approved the exact recipient, subject, and body before sending.
+## Activation and operating sequence
+1. Collect a recent public buying-intent signal and retain its original source URL and date.
+2. Open the source and confirm the request is still active and genuinely seeks a ready-made product.
+3. Compare every stated requirement against the live product listing and verified product evidence. Mark unknown capabilities as unknown; do not imply a match.
+4. Verify a publicly published professional business email on the prospect's own website or an explicitly invited business contact page. If no such email exists, do not create a Gmail draft; use the original platform only where permitted.
+5. Check the CRM for duplicate contact and opt-outs.
+6. Create one individualized Gmail draft. Show the recipient, public email source, subject, and full body to the user.
+7. Send only after the user explicitly approves that exact draft and recipient.
 
 ## Product destinations
 - AI prompt library: https://payhip.com/b/rpYKf
-- MT5 product: https://www.mql5.com/en/market/product/223046
+- MQL5 product currently configured in the CRM: https://www.mql5.com/en/market/product/223046
 
-This file documents the approved policy; it does not claim that Gmail is connected or that any message has been sent.
+This document describes the approved operating procedure. It does not claim that any email has been sent or that a buyer has been converted.
