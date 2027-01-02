@@ -15,6 +15,8 @@ def make_draft(item):
 - Source: {item['url']}
 - Public listing date: {published}
 - Contact channel: {item.get('contact_channel', 'MQL5 platform only')}
+- Stated budget: {item.get('budget') or 'Not exposed'}
+- Product fit: not verified against the live listing; check source-code, symbol, timeframe, and performance requirements first
 - Relevant product: {item['product_name']} — {item['product_url']}
 
 **Suggested MQL5 platform message (review product specifications before sending):**
@@ -75,6 +77,7 @@ def make_report(items, errors):
             f"  - Evidence: {item.get('intent_matches') or 'keyword relevance only'}",
             f"  - Product: {item['product_name']} — {item['product_url']}",
             f"  - Contact channel: {item.get('contact_channel', 'Original public platform; no public business email verified')}",
+            f"  - Budget: {item.get('budget') or 'Not exposed'}",
             "  - Status: new; verify fit and platform rules before engaging."
         ]
     if not items:
