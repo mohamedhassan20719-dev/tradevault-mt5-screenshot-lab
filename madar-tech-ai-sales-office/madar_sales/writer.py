@@ -80,6 +80,7 @@ def make_report(items, errors):
             f"  - Product: {item['product_name']} — {item['product_url']}",
             f"  - Contact channel: {item.get('contact_channel', 'Original public platform; no public business email verified')}",
             f"  - Budget: {item.get('budget') or 'Not exposed'}",
+            f"  - Product fit: {item.get('product_fit_status', 'candidate')}",
             "  - Status: new; verify fit and platform rules before engaging."
         ]
     if not items:
