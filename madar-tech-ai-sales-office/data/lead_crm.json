@@ -1,4 +1,33 @@
 {
   "version": 1,
-  "leads": {}
+  "leads": {
+    "da30f0c641b6c8f730cb": {
+      "id": "da30f0c641b6c8f730cb",
+      "title": "Existing EA wanted",
+      "url": "https://www.mql5.com/en/job/253330",
+      "product_id": "mql5-product-223046",
+      "product_name": "Madar Tech MT5 Trading Product",
+      "score": 10,
+      "evidence": "wanted",
+      "source": "MQL5 public freelance job board",
+      "first_seen": "2027-01-02T07:42:47.278766+00:00",
+      "last_seen": "2027-01-02T07:42:47.278766+00:00",
+      "status": "new",
+      "next_action": "Review source and decide whether a relevant reply is appropriate."
+    },
+    "4e34461675805009716b": {
+      "id": "4e34461675805009716b",
+      "title": "Looking to Purchase an Existing High-Performance MT5 Scalping EA with Full MQ5 Source Code",
+      "url": "https://www.mql5.com/en/job/253327",
+      "product_id": "mql5-product-223046",
+      "product_name": "Madar Tech MT5 Trading Product",
+      "score": 10,
+      "evidence": "looking to purchase, purchase",
+      "source": "MQL5 public freelance job board",
+      "first_seen": "2027-01-02T07:42:47.278766+00:00",
+      "last_seen": "2027-01-02T07:42:47.278766+00:00",
+      "status": "new",
+      "next_action": "Review source and decide whether a relevant reply is appropriate."
+    }
+  }
 }
