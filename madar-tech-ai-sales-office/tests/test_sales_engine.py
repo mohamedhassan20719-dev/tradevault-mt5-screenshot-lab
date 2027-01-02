@@ -99,5 +99,14 @@ class SalesEngineTests(unittest.TestCase):
         self.assertIn("compare the instrument", draft)
         self.assertNotIn("guaranteed", draft.lower())
 
+    def test_mql5_description_excludes_scripts_and_page_chrome(self):
+        from madar_sales.scout import _Mql5PageParser, extract_mql5_description
+        parser = _Mql5PageParser()
+        parser.feed('<script>Specification fake script text</script><h1>EA request</h1><div>Specification</div><p>I want to purchase an existing MT5 EA.</p><div>Responded</div><p>Navigation footer</p>')
+        description = extract_mql5_description(parser.text)
+        self.assertIn("purchase an existing MT5 EA", description)
+        self.assertNotIn("fake script text", description)
+        self.assertNotIn("Navigation footer", description)
+
 if __name__ == "__main__":
     unittest.main()
