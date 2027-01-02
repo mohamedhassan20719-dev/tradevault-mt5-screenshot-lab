@@ -1,15 +1,20 @@
 # Madar Tech Sales Playbook
 
 ## Daily workflow
-1. GitHub Actions collects public RSS items from Reddit search feeds and Google News, plus date-sorted public Hacker News comments using the Algolia HN Search API, and public paid MQL5 freelance job listings.
-2. The scorer ranks relevance and explicit buying-language signals separately.
-3. The CRM stores public source URLs, source dates when exposed, product fit, evidence, score, first/last seen and a review status.
-4. The run produces a mobile HTML dashboard, prioritized action queue, CSV opportunity list, public-reply drafts, an English weekly content calendar, tracked product URLs and a daily report.
-5. Review each source manually. Engage only when the post explicitly invites recommendations or discussion and the community permits it.
+1. Collect public RSS/community signals and public MQL5 listings.
+2. Rank explicit buying language separately from product fit.
+3. Check each source manually for freshness, open status, and actual purchase intent.
+4. Compare the buyer's requirements with the product's verified specification.
+5. Update the CRM with evidence, fit status, source date, and the correct next action.
+6. Prepare an individual platform reply or Gmail draft only when the contact route is permitted and verified.
+7. Review clicks and confirmed orders in Payhip/MQL5 analytics; do not treat clicks as sales.
 
 ## CRM statuses
 - new
-- reviewed
+- needs_fit_review
+- qualified
+- draft_ready
+- approved_to_send
 - contacted
 - replied
 - interested
@@ -17,21 +22,22 @@
 - lost
 - do_not_contact
 
-The CRM is persisted in `data/lead_crm.json` by the GitHub Actions workflow. Update status only with evidence. Never treat a keyword match as a verified buyer.
+Update status only with evidence. Never treat a keyword match as a verified buyer.
+
+## Product-fit gates
+- Payhip prompt library: target people explicitly asking for a paid, ready-made AI prompt collection for a concrete workflow. Exclude free-only requests, generic discussion, prompt sellers, and unrelated custom-development jobs.
+- MQL5 EA: target people explicitly seeking an existing ready-made MT5 EA only when all stated requirements are supported by the live listing and evidence.
+- Hold MQL5 prospects requiring full MQ5 source code, unrestricted IP transfer, a guaranteed win rate, or independently verified live-account profitability unless those exact deliverables and evidence are available.
+- The MQL5 product currently configured as product 223046 has source-code and performance evidence marked not verified. Verify the listing and ownership before changing those fields.
+
+## Contact-channel rules
+- MQL5 freelance requests: reply through the original MQL5 job thread only if the request is still open and platform rules permit a vendor response. Never harvest profile emails.
+- Gmail: use only a verified professional email published by the prospect's own business or an explicit business-contact invitation. Save a one-to-one draft; show recipient, source, subject and body to the user.
+- No automated or bulk sending. Obtain explicit approval for the exact message and recipient before sending.
+- Respect opt-outs and avoid duplicate contact.
 
 ## Conversion measurement
-Use the UTM-tagged links in `output/tracked_product_links.csv` for distinct campaign attribution where the destination platform supports analytics. Compare source, clicks, product-page views and confirmed orders. A UTM link does not itself provide click tracking; confirm results in Payhip/MQL5 analytics.
-
-## Safety and deliverability
-- No automated email sending, unsolicited mass replies, scraping behind login, or fabricated contact details.
-- Do not contact people who have opted out or whose post does not invite commercial replies.
-- Use only publicly published professional contact information supplied in the relevant request itself. For MQL5 job posts, use the MQL5 platform rather than harvesting profile emails. Do not infer or guess email addresses.
-- Do not promise profits, guaranteed returns or guaranteed income for trading products.
-- Keep all marketing copy in English and review product claims before publication.
+Use UTM-tagged links where the destination supports analytics. Confirm actual orders in Payhip/MQL5 analytics; a UTM link does not itself prove a click or sale.
 
 ## Limits
-The engine uses public RSS endpoints and GitHub Actions. RSS coverage is incomplete and can change. GitHub Actions is scheduled automation, not a continuously running service. Real buyer identity and purchase intent require manual verification.
-
-
-## Open-source design references
-See [UPSTREAMS.md](UPSTREAMS.md) for reviewed MIT/open-source sales-agent projects and which patterns are implemented versus which integrations are not installed.
+GitHub Actions runs on a schedule and is not a 24/7 agent. It does not authenticate to Gmail. The Gmail connector can create drafts within ChatGPT after a verified recipient is found, but the scheduled GitHub workflow cannot access that connector.
